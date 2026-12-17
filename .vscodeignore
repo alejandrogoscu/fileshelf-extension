@@ -1,0 +1,21 @@
+# Sources, tests and build inputs: the extension ships as dist/extension.js
+src/
+out/
+test-fixtures/
+node_modules/
+.vscode/
+.vscode-test/
+.vscode-test.mjs
+esbuild.mjs
+tsconfig*.json
+vitest.config.mts
+**/*.map
+
+# Development notes and AI tooling: never shipped
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+GLOSSARY.md
+docs/
+.gitignore
+*.vsix

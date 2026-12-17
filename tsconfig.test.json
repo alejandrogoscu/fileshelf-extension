@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "out",
+    "rootDir": "src",
+    "types": ["node", "vscode", "mocha"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/l10n.test.ts", "src/core/**/*.test.ts", "src/extension/batch.test.ts"]
+}

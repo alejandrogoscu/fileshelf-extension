@@ -1,0 +1,4 @@
+{
+  "fileShelf.exclude": ["**/__init__.py"],
+  "files.exclude": { "**/*.tmp": true }
+}

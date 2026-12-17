@@ -34,3 +34,6 @@ pnpm-debug.log*
 Thumbs.db
 *.swp
 .idea/
+
+# --- Fixture de tests ---
+test-fixtures/workspace/.vscode/fileshelf.json

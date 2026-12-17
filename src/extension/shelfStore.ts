@@ -15,7 +15,14 @@ export type FolderShelf = {
   readonly isFiltered: Matcher;
 };
 
-export type UpdateResult = { kind: 'written' } | { kind: 'refused'; reason: 'dirty' | 'invalid' };
+export type UpdateResult =
+  | { kind: 'written' }
+  /** The op had nothing to change: nothing was written. */
+  | { kind: 'unchanged' }
+  | { kind: 'refused'; reason: 'dirty' | 'invalid' };
+
+/** Gets the current text (`undefined`: no file yet) and returns the new one, or `undefined` to leave it alone. */
+export type ConfigOp = (text: string | undefined) => string | undefined;
 
 type ConfigRead = { kind: 'read'; text: string | undefined } | { kind: 'unreadable'; reason: string };
 
@@ -58,6 +65,8 @@ export class ShelfStore implements vscode.Disposable {
   private readonly shelves = new Map<string, FolderShelf>();
   /** Last load started per folder: a slower, older load must not overwrite a newer one. */
   private readonly loadGeneration = new Map<string, number>();
+  /** The newest load per folder, so a write can wait for whichever load ends up applied. */
+  private readonly latestLoad = new Map<string, Promise<boolean>>();
   private readonly watchers = new Map<string, vscode.Disposable>();
   private readonly changeEmitter = new vscode.EventEmitter<void>();
   private readonly subscriptions: vscode.Disposable[] = [];
@@ -99,8 +108,8 @@ export class ShelfStore implements vscode.Disposable {
     this.changeEmitter.fire();
   }
 
-  /** Reads the current text from disk, applies `op` and writes. `op` gets `undefined` when the file does not exist. */
-  update(args: { folder: vscode.WorkspaceFolder; op: (text: string | undefined) => string }): Promise<UpdateResult> {
+  /** Reads the current text from disk, applies `op` and writes, unless the text stays the same. */
+  update(args: { folder: vscode.WorkspaceFolder; op: ConfigOp }): Promise<UpdateResult> {
     const result = this.writeQueue.then(() => this.write(args));
     this.writeQueue = result.catch(() => undefined);
     return result;
@@ -113,10 +122,7 @@ export class ShelfStore implements vscode.Disposable {
     this.watchers.clear();
   }
 
-  private async write(args: {
-    folder: vscode.WorkspaceFolder;
-    op: (text: string | undefined) => string;
-  }): Promise<UpdateResult> {
+  private async write(args: { folder: vscode.WorkspaceFolder; op: ConfigOp }): Promise<UpdateResult> {
     const { folder, op } = args;
     const configUri = configUriOf(folder);
 
@@ -135,9 +141,11 @@ export class ShelfStore implements vscode.Disposable {
     }
 
     const text = op(read.text);
+    if (text === undefined || text === read.text) return { kind: 'unchanged' };
     await vscode.workspace.fs.createDirectory(configDirOf(folder));
     await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(text));
     if (await this.load(folder)) this.changeEmitter.fire();
+    await this.loadsSettled(folder);
     return { kind: 'written' };
   }
 
@@ -152,6 +160,7 @@ export class ShelfStore implements vscode.Disposable {
       this.watchers.delete(key);
       this.shelves.delete(key);
       this.loadGeneration.delete(key);
+      this.latestLoad.delete(key);
     }
     for (const folder of current) {
       if (!this.watchers.has(folderKey(folder))) this.watchers.set(folderKey(folder), this.watch(folder));
@@ -181,11 +190,33 @@ export class ShelfStore implements vscode.Disposable {
     if (applied.some(Boolean)) this.changeEmitter.fire();
   }
 
+  /**
+   * Waits until no newer load is running for the folder. The write's own load
+   * may be superseded by one the watcher starts for that very write; that one
+   * read the file later, so waiting for it keeps `update`'s promise: once it
+   * resolves, the state shows the write. The newer load fires `onDidChange` itself.
+   */
+  private async loadsSettled(folder: vscode.WorkspaceFolder): Promise<void> {
+    const key = folderKey(folder);
+    let latest: Promise<boolean> | undefined;
+    while (latest !== this.latestLoad.get(key)) {
+      latest = this.latestLoad.get(key);
+      await latest;
+    }
+  }
+
   /** Reads one folder's shelf. `false` when a newer load started meanwhile or the folder left the workspace. */
-  private async load(folder: vscode.WorkspaceFolder): Promise<boolean> {
+  private load(folder: vscode.WorkspaceFolder): Promise<boolean> {
     const key = folderKey(folder);
     const generation = (this.loadGeneration.get(key) ?? 0) + 1;
     this.loadGeneration.set(key, generation);
+    const loading = this.readAndApply({ folder, key, generation });
+    this.latestLoad.set(key, loading);
+    return loading;
+  }
+
+  private async readAndApply(args: { folder: vscode.WorkspaceFolder; key: string; generation: number }): Promise<boolean> {
+    const { folder, key, generation } = args;
 
     const configUri = configUriOf(folder);
     const state = stateOf(await readConfigText(configUri));

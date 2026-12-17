@@ -1,0 +1,47 @@
+/**
+ * A path relative to a workspace folder: `/` separator, no leading or trailing
+ * `/`, no empty, `.` or `..` segments, no `\`.
+ * The brand is only ever produced by `isRelPath` / `parseRelPath`.
+ */
+export type RelPath = string & { readonly __brand: 'RelPath' };
+
+const FORBIDDEN_SEGMENTS: ReadonlySet<string> = new Set(['', '.', '..']);
+
+export function isRelPath(raw: string): raw is RelPath {
+  if (raw.includes('\\')) return false;
+  return raw.split('/').every((segment) => !FORBIDDEN_SEGMENTS.has(segment));
+}
+
+export function parseRelPath(raw: string): RelPath | undefined {
+  return isRelPath(raw) ? raw : undefined;
+}
+
+export function isSameOrDescendant(args: { path: RelPath; ancestor: RelPath }): boolean {
+  const { path, ancestor } = args;
+  return path === ancestor || path.startsWith(`${ancestor}/`);
+}
+
+/** Moves `path` from under `from` to under `to`. `undefined` if `path` is not under `from`. */
+export function rebase(args: { path: RelPath; from: RelPath; to: RelPath }): RelPath | undefined {
+  const { path, from, to } = args;
+  if (!isSameOrDescendant({ path, ancestor: from })) return undefined;
+  return parseRelPath(`${to}${path.slice(from.length)}`);
+}
+
+/** `undefined` at the first level. */
+export function parentOf(path: RelPath): RelPath | undefined {
+  const index = path.lastIndexOf('/');
+  return index === -1 ? undefined : parseRelPath(path.slice(0, index));
+}
+
+/**
+ * `undefined` when `name` cannot form a valid path (for example a file name
+ * containing `\`, which is legal on macOS and Linux).
+ */
+export function childOf(args: { parent: RelPath; name: string }): RelPath | undefined {
+  return parseRelPath(`${args.parent}/${args.name}`);
+}
+
+export function basename(path: RelPath): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}

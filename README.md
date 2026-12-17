@@ -1,0 +1,76 @@
+# FileShelf
+
+A virtual, filtered and colored view of the folders you pick, without touching your files.
+
+The Explorer shows everything: every `__init__.py`, every generated folder, every scratch file. In a large project, the few folders you actually work in get lost in the noise. FileShelf gives them their own panel. It shows only the folders you put on the shelf, leaves out what you never want to see, and colors names so you can find things at a glance.
+
+FileShelf only changes what you see. Your files stay exactly where they are.
+
+## Getting started
+
+1. Open the **FileShelf** view in the Activity Bar.
+2. In the Explorer, right-click a folder and choose **Add to FileShelf**. You can add as many folders as you like, from anywhere in the project.
+3. The folder appears on the shelf with its current content. Files created, deleted or renamed on disk show up on their own.
+
+## Organizing the shelf
+
+Right-click an item on the shelf:
+
+- **Color…** (folders): pick one of eight colors, or **No color**. Everything inside a folder inherits its color, unless a subfolder has a color of its own.
+- **Hide** (files and folders): hides the item from the shelf. Nothing is deleted.
+- **Remove from FileShelf** (shelf entries): takes the folder off the shelf. Its colors and hidden items are kept, in case you add it again.
+
+To get a hidden item back, click the eye button in the view title (**Show Hidden Items**). Hidden items appear dimmed; right-click one and choose **Show Again**.
+
+Colors follow your theme, and they only show in the FileShelf view: the Explorer and the editor tabs look exactly as before.
+
+## Settings
+
+| Setting | Description |
+|---|---|
+| `fileShelf.exclude` | Glob patterns, relative to the workspace folder, for files and folders that FileShelf never shows. Set it in your user settings to apply it to every project. |
+
+FileShelf also respects `files.exclude`.
+
+```json
+"fileShelf.exclude": ["**/__init__.py", "**/__pycache__"]
+```
+
+## The shelf file
+
+Each workspace folder keeps its shelf in `.vscode/fileshelf.json`. FileShelf writes it for you, but you can also edit it by hand: comments and formatting are preserved when FileShelf changes it. Use **Open fileshelf.json** from the `…` menu of the view or from the Command Palette.
+
+```jsonc
+{
+  "version": 1,
+  // Never shown on this project's shelf (on top of fileShelf.exclude).
+  "exclude": ["**/*.test.py"],
+  "entries": ["src/app/pipeline"],
+  "hidden": [
+    "src/app/pipeline/raw",
+    "src/app/pipeline/sources/wikidata/fetch.py"
+  ],
+  "colors": {
+    "src/app/pipeline": "blue",
+    "src/app/pipeline/staging": "green",
+    "src/app/pipeline/sources": "purple"
+  }
+}
+```
+
+- Paths are relative to the workspace folder and use `/`.
+- Colors: `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple`, `pink`.
+- If the file is not valid, the shelf shows an error item; click it to open the file. FileShelf will not change the file until it is valid again, nor while it has unsaved changes.
+- In a multi-root workspace, each folder has its own shelf file and the panel shows them all.
+
+Whether to commit `.vscode/fileshelf.json` is up to you: commit it to share the shelf with your team, or ignore it to keep it personal.
+
+## What FileShelf does not do
+
+- **It never touches your files.** It does not create, rename, move or delete anything. The only file it writes is `.vscode/fileshelf.json`.
+- **It follows renames made in VS Code** (Explorer, F2, refactorings), keeping colors and hidden items. Renames made elsewhere, such as in a terminal or by `git checkout`, are not detected: an entry whose folder is gone shows as "not found". Remove it and add the folder again, or fix the path in `fileshelf.json`.
+- **It does not change the Explorer.** Colors and hidden items exist only in the FileShelf view.
+
+## Languages
+
+FileShelf follows the display language of VS Code. It is available in English and Spanish.

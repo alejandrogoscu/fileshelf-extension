@@ -63,3 +63,21 @@ export function effectiveColor(args: {
   }
   return undefined;
 }
+
+/**
+ * Whether `path` shows inside the folder `ancestor`: neither it nor any folder
+ * between them is left out. The ancestor itself does not count.
+ */
+export function shownWithin(args: {
+  path: RelPath;
+  ancestor: RelPath;
+  isFiltered: Matcher;
+  hidden: ReadonlySet<RelPath>;
+  showHidden: boolean;
+}): boolean {
+  const { ancestor, ...rest } = args;
+  for (let current: RelPath | undefined = args.path; current !== undefined && current !== ancestor; current = parentOf(current)) {
+    if (classify({ ...rest, path: current }) === 'notShown') return false;
+  }
+  return true;
+}

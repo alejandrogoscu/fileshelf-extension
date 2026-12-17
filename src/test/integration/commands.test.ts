@@ -125,6 +125,45 @@ suite('commands', () => {
     assert.deepStrictEqual(configOf(api).entries, ['pipeline/staging', 'notas con espacios/año #1.md']);
   });
 
+  test('adding a folder absorbs the file and folder entries inside it', async () => {
+    const cli = fixtureUri('pipeline/cli.py');
+    const staging = fixtureUri('pipeline/staging');
+    const pipeline = fixtureUri('pipeline');
+    await vscode.commands.executeCommand('fileShelf.addEntry', cli, [cli, staging]);
+    await vscode.commands.executeCommand('fileShelf.addEntry', pipeline, [pipeline]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline']);
+  });
+
+  test('adding something inside an entry writes nothing and reveals it inside the folder', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const before = await readConfigFile();
+    const cli = fixtureUri('pipeline/cli.py');
+    await vscode.commands.executeCommand('fileShelf.addEntry', cli, [cli]);
+    assert.strictEqual(await readConfigFile(), before);
+    const selected = api.view.selection[0];
+    assert.ok(selected !== undefined && selected.kind === 'file', 'the file node should be selected');
+    assert.strictEqual(selected.path, 'pipeline/cli.py');
+    assert.strictEqual(selected.entry, 'pipeline');
+  });
+
+  test('adding something filtered inside an entry writes nothing', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const before = await readConfigFile();
+    const init = fixtureUri('pipeline/__init__.py');
+    await vscode.commands.executeCommand('fileShelf.addEntry', init, [init]);
+    assert.strictEqual(await readConfigFile(), before);
+  });
+
+  test('a folder and something inside it selected together leave only the folder, in either order', async () => {
+    const cli = fixtureUri('pipeline/cli.py');
+    const pipeline = fixtureUri('pipeline');
+    await vscode.commands.executeCommand('fileShelf.addEntry', pipeline, [pipeline, cli]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline']);
+    await deleteConfig(api);
+    await vscode.commands.executeCommand('fileShelf.addEntry', cli, [cli, pipeline]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline']);
+  });
+
   test('addEntry on the root without fileshelf.json creates nothing', async () => {
     const root = fixtureFolder().uri;
     await vscode.commands.executeCommand('fileShelf.addEntry', root, [root]);

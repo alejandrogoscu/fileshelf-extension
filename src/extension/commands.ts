@@ -9,10 +9,11 @@ import {
   unhidePath,
 } from '../core/edits';
 import { colorThemeId, PALETTE, type ColorName } from '../core/palette';
-import { isRelPath, type RelPath } from '../core/paths';
+import { basename, enclosingEntry, isRelPath, type RelPath } from '../core/paths';
+import { classify, shownWithin } from '../core/visibility';
 import { colorLabel } from './colorLabels';
 import type { ShelfStore, UpdateResult } from './shelfStore';
-import type { ShelfNode, ShelfTreeProvider } from './shelfTree';
+import { fileUriOf, type ShelfNode, type ShelfTreeProvider } from './shelfTree';
 import { relPathOf } from './shelfUri';
 
 type Located = { readonly folder: vscode.WorkspaceFolder; readonly path: RelPath };
@@ -46,6 +47,9 @@ function nodeTarget(arg: unknown, view: vscode.TreeView<ShelfNode>): Located | u
   return { folder, path };
 }
 
+/** Something to add that an entry already contains. */
+type InsideEntry = { kind: 'shown'; node: ShelfNode } | { kind: 'outOfView'; warning: string };
+
 type Candidate = { kind: 'accepted'; located: Located } | { kind: 'rejected'; message: string };
 
 /** Whether a URI from the Explorer (a file or a folder) can become an entry. */
@@ -62,6 +66,14 @@ async function entryCandidate(uri: vscode.Uri): Promise<Candidate> {
   const located = relPathOf(uri);
   if (located === undefined || !(await existsOnDisk(uri))) return outside;
   return { kind: 'accepted', located };
+}
+
+async function isDirectoryOnDisk(uri: vscode.Uri): Promise<boolean> {
+  try {
+    return ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory) !== 0;
+  } catch {
+    return false;
+  }
 }
 
 async function existsOnDisk(uri: vscode.Uri): Promise<boolean> {
@@ -95,18 +107,49 @@ export function registerCommands(args: {
 }): vscode.Disposable[] {
   const { store, tree, view } = args;
 
-  const revealEntry = async ({ folder, path }: Located): Promise<void> => {
-    const node: ShelfNode = tree.findNodes({ folder, path }).find((candidate) => candidate.kind === 'entry') ?? {
+  const entryNode = ({ folder, path }: Located): ShelfNode =>
+    tree.findNodes({ folder, path }).find((candidate) => candidate.kind === 'entry') ?? {
       kind: 'entry',
       folder,
       path,
       target: 'folder',
     };
+
+  const reveal = async (node: ShelfNode): Promise<void> => {
     try {
       await view.reveal(node, { select: true, focus: true });
     } catch {
-      // Revealing is a courtesy: the entry is on the shelf either way.
+      // Revealing is a courtesy: the path is on the shelf either way.
     }
+  };
+
+  /**
+   * Where `located` already shows because an entry contains it: the node to
+   * reveal, or the warning when a filter or a hide keeps it out of view there.
+   */
+  const insideEntry = async (located: Located): Promise<InsideEntry | undefined> => {
+    const { folder, path } = located;
+    const shelf = store.folders.find((candidate) => candidate.folder.uri.toString() === folder.uri.toString());
+    if (shelf === undefined || shelf.state.kind !== 'ok') return undefined;
+    const entry = enclosingEntry({ entries: shelf.state.config.entries, path });
+    if (entry === undefined) return undefined;
+
+    const { hidden } = shelf.state.config;
+    const { isFiltered } = shelf;
+    const { showHidden } = store;
+    if (!shownWithin({ path, ancestor: entry, isFiltered, hidden, showHidden })) {
+      return {
+        kind: 'outOfView',
+        warning: vscode.l10n.t(
+          '"{0}" is already inside "{1}" on the shelf, but it is filtered out or hidden there.',
+          basename(path),
+          basename(entry),
+        ),
+      };
+    }
+    const hiddenShown = classify({ path, isFiltered, hidden, showHidden }) === 'hiddenShown';
+    const isDirectory = await isDirectoryOnDisk(fileUriOf(located));
+    return { kind: 'shown', node: { kind: isDirectory ? 'dir' : 'file', folder, entry, path, hiddenShown } };
   };
 
   const addEntries = async (uri: unknown, uris: unknown): Promise<void> => {
@@ -114,25 +157,37 @@ export function registerCommands(args: {
     const one = uriSchema.safeParse(uri);
     const targets = many.success ? many.data : one.success ? [one.data] : [];
 
-    const rejections = new Set<string>();
-    let lastAdded: Located | undefined;
+    const warnings = new Set<string>();
+    // Resolved at the end: the tree only knows a new entry's node once it has refreshed.
+    let toReveal: (() => ShelfNode) | undefined;
     for (const target of targets) {
       const candidate = await entryCandidate(target);
       if (candidate.kind === 'rejected') {
-        rejections.add(candidate.message);
+        warnings.add(candidate.message);
         continue;
       }
       const { located } = candidate;
+      // An entry never sits inside another one: it is just revealed where it already shows.
+      const inside = await insideEntry(located);
+      if (inside !== undefined) {
+        if (inside.kind === 'outOfView') warnings.add(inside.warning);
+        else {
+          const { node } = inside;
+          toReveal = () => node;
+        }
+        continue;
+      }
       // Already an entry: `addEntry` leaves the text alone, nothing is written, and it is just revealed.
+      // Adding a folder drops the entries inside it in the same write.
       const result = await store.update({
         folder: located.folder,
         op: (text) => (text === undefined ? createConfigText(located.path) : addEntry({ text, path: located.path })),
       });
       if (result.kind === 'refused') return;
-      lastAdded = located;
+      toReveal = () => entryNode(located);
     }
-    for (const message of rejections) void vscode.window.showWarningMessage(message);
-    if (lastAdded !== undefined) await revealEntry(lastAdded);
+    for (const message of warnings) void vscode.window.showWarningMessage(message);
+    if (toReveal !== undefined) await reveal(toReveal());
   };
 
   /** Applies an operation of edits.ts to the node's path. */

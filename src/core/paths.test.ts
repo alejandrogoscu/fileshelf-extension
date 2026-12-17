@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   basename,
   childOf,
+  enclosingEntry,
   isSameOrDescendant,
   parentOf,
   parseRelPath,
@@ -79,5 +80,26 @@ describe('basename', () => {
   test('returns the last segment', () => {
     expect(basename(rel('a/b.py'))).toBe('b.py');
     expect(basename(rel('a'))).toBe('a');
+  });
+});
+
+describe('enclosingEntry', () => {
+  const entries = [rel('a'), rel('b')];
+
+  test('returns the entry that contains the path', () => {
+    expect(enclosingEntry({ entries, path: rel('a/x') })).toBe('a');
+    expect(enclosingEntry({ entries, path: rel('a/x/y.py') })).toBe('a');
+  });
+
+  test('an entry does not contain itself', () => {
+    expect(enclosingEntry({ entries, path: rel('a') })).toBeUndefined();
+  });
+
+  test('a shared prefix is not containment', () => {
+    expect(enclosingEntry({ entries, path: rel('ab/x') })).toBeUndefined();
+  });
+
+  test('returns the first one in entries order', () => {
+    expect(enclosingEntry({ entries: [rel('a/b'), rel('a')], path: rel('a/b/c') })).toBe('a/b');
   });
 });

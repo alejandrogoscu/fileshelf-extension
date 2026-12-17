@@ -4,12 +4,13 @@ import { ShelfDecorationProvider } from './extension/decorations';
 import { PersistentExpandedState } from './extension/expandedState';
 import { registerLiveUpdates } from './extension/liveUpdates';
 import { ShelfStore } from './extension/shelfStore';
-import { isShelfEmpty, ShelfTreeProvider, type ExpandedState } from './extension/shelfTree';
+import { isShelfEmpty, ShelfTreeProvider, type ExpandedState, type ShelfNode } from './extension/shelfTree';
 
 export type FileShelfApi = {
   readonly store: ShelfStore;
   readonly tree: ShelfTreeProvider;
   readonly decorations: ShelfDecorationProvider;
+  readonly view: vscode.TreeView<ShelfNode>;
 };
 
 export async function activate(context: vscode.ExtensionContext): Promise<FileShelfApi> {
@@ -42,7 +43,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileSh
     ...registerCommands({ store, tree, view }),
     ...registerLiveUpdates({ store, tree }),
   );
-  return { store, tree, decorations };
+  return { store, tree, decorations, view };
 }
 
 export function deactivate(): void {}

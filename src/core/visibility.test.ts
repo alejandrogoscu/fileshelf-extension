@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { classify, createMatcher, effectiveColor, excludeSettingPatterns, filesExcludePatterns } from './visibility';
+import {
+  classify,
+  createMatcher,
+  effectiveColor,
+  excludeSettingPatterns,
+  filesExcludePatterns,
+  shownWithin,
+} from './visibility';
 import type { ColorName } from './palette';
 import type { RelPath } from './paths';
 import { rel } from './testHelpers';
@@ -126,5 +133,28 @@ describe('effectiveColor', () => {
 
   test('a sibling that only shares a prefix does not inherit', () => {
     expect(effectiveColor({ path: rel('p2/x.py'), colors })).toBeUndefined();
+  });
+});
+
+describe('shownWithin', () => {
+  const isFiltered = createMatcher(['**/__init__.py']);
+  const hidden: ReadonlySet<RelPath> = new Set([rel('p/raw')]);
+  const base = { ancestor: rel('p'), isFiltered, hidden, showHidden: false };
+
+  test('true when nothing on the way is filtered or hidden', () => {
+    expect(shownWithin({ ...base, path: rel('p/staging/merge.py') })).toBe(true);
+  });
+
+  test('false when the path itself is filtered', () => {
+    expect(shownWithin({ ...base, path: rel('p/staging/__init__.py') })).toBe(false);
+  });
+
+  test('false under a hidden folder, true while hidden items are shown', () => {
+    expect(shownWithin({ ...base, path: rel('p/raw/store.py') })).toBe(false);
+    expect(shownWithin({ ...base, path: rel('p/raw/store.py'), showHidden: true })).toBe(true);
+  });
+
+  test('the ancestor itself does not count', () => {
+    expect(shownWithin({ ...base, ancestor: rel('p/raw'), path: rel('p/raw/store.py') })).toBe(true);
   });
 });

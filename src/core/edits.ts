@@ -10,7 +10,7 @@ import {
   type Node,
 } from 'jsonc-parser';
 import type { ColorName } from './palette';
-import { isRelPath, rebase, type RelPath } from './paths';
+import { enclosingEntry, isRelPath, isSameOrDescendant, rebase, type RelPath } from './paths';
 
 /*
  * Operations on the text of `.vscode/fileshelf.json`. Each one returns the new
@@ -161,8 +161,19 @@ export function createConfigText(entry: RelPath): string {
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
+/**
+ * An entry never sits inside another one: nothing changes when `path` is
+ * already an entry or inside one, and adding a folder drops the entries inside it.
+ */
 export function addEntry(args: { text: string; path: RelPath }): string {
-  return appendTo({ ...args, property: 'entries' });
+  const { path } = args;
+  const entries = readStrings(args.text, 'entries').filter(isRelPath);
+  if (entries.includes(path) || enclosingEntry({ entries, path }) !== undefined) return args.text;
+  let text = args.text;
+  for (const inner of new Set(entries.filter((entry) => isSameOrDescendant({ path: entry, ancestor: path })))) {
+    text = removeFrom({ text, property: 'entries', path: inner });
+  }
+  return appendTo({ text, property: 'entries', path });
 }
 
 /** Leaves `hidden` and `colors` alone: they belong to the path, not to the entry. */

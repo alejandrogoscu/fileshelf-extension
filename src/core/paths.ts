@@ -21,6 +21,12 @@ export function isSameOrDescendant(args: { path: RelPath; ancestor: RelPath }): 
   return path === ancestor || path.startsWith(`${ancestor}/`);
 }
 
+/** The first of `entries` that contains `path` (never `path` itself), if any. */
+export function enclosingEntry(args: { entries: readonly RelPath[]; path: RelPath }): RelPath | undefined {
+  const { entries, path } = args;
+  return entries.find((entry) => entry !== path && isSameOrDescendant({ path, ancestor: entry }));
+}
+
 /** Moves `path` from under `from` to under `to`. `undefined` if `path` is not under `from`. */
 export function rebase(args: { path: RelPath; from: RelPath; to: RelPath }): RelPath | undefined {
   const { path, from, to } = args;

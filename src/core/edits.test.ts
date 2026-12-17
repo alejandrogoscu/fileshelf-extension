@@ -84,6 +84,38 @@ describe('addEntry', () => {
   });
 });
 
+describe('addEntry with entries inside one another', () => {
+  test('adding a folder absorbs the entries inside it, files and folders', () => {
+    const text = addEntry({ text: '{ "version": 1, "entries": ["pipeline/cli.py", "notas", "pipeline/staging"] }', path: rel('pipeline') });
+    expect(configOf(text).entries).toEqual(['notas', 'pipeline']);
+  });
+
+  test('absorbs entries at any depth', () => {
+    const text = addEntry({ text: '{ "version": 1, "entries": ["a/b/c.txt", "a/b"] }', path: rel('a') });
+    expect(configOf(text).entries).toEqual(['a']);
+  });
+
+  test('a shared prefix is not absorbed', () => {
+    const text = addEntry({ text: '{ "version": 1, "entries": ["pipeline2/x"] }', path: rel('pipeline') });
+    expect(configOf(text).entries).toEqual(['pipeline2/x', 'pipeline']);
+  });
+
+  test('adding something inside an entry leaves the text alone', () => {
+    const text = '{ "version": 1, "entries": ["pipeline"] }';
+    expect(addEntry({ text, path: rel('pipeline/cli.py') })).toBe(text);
+  });
+
+  test('keeps comments and hidden and colors of the absorbed paths', () => {
+    const text = addEntry({ text: BASE, path: rel('backend/src/zukan') });
+    const config = configOf(text);
+    expect(config.entries).toEqual(['backend/src/zukan']);
+    expect(config.colors).toEqual(configOf(BASE).colors);
+    expect(config.hidden).toEqual(configOf(BASE).hidden);
+    expect(text).toContain('// lo que toco a diario');
+    expect(text).toContain('/* colores */');
+  });
+});
+
 describe('removeEntry', () => {
   test('removes the entry and leaves hidden and colors alone', () => {
     const text = removeEntry({ text: BASE, path: PIPELINE });

@@ -11,6 +11,7 @@ FileShelf only changes what you see. Your files stay exactly where they are.
 1. Open the **FileShelf** view in the Activity Bar.
 2. In the Explorer, right-click a folder or a file and choose **Add to FileShelf**. You can add as many as you like, from anywhere in the project.
 3. A folder appears on the shelf with its current content: files created, deleted or renamed on disk show up on their own. A file appears on its own, one click away from the editor, without the folder around it.
+4. Adding a folder takes in the files and folders inside it that were already on the shelf: they now show only inside it, and removing the folder removes them too. Adding something that is already inside a folder on the shelf just reveals it there.
 
 ## Organizing the shelf
 

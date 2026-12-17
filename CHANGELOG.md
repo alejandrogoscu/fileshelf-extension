@@ -4,7 +4,7 @@
 
 First version.
 
-- A **FileShelf** view in the Activity Bar showing the folders and files you add from the Explorer (**Add to FileShelf**). Folders show their live content; files open with one click.
+- A **FileShelf** view in the Activity Bar showing the folders and files you add from the Explorer (**Add to FileShelf**). Folders show their live content; files open with one click. Adding a folder takes in the shelf items inside it, so nothing shows twice.
 - Hide files and folders from the shelf, and show them again (**Show Hidden Items**, **Show Again**).
 - Color folder names (and files on the shelf) with eight theme-aware colors, inherited by everything inside a folder. Colors never show outside FileShelf.
 - `fileShelf.exclude` setting to never show some files in any project; `files.exclude` is respected too.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { classify, createMatcher, effectiveColor, filesExcludePatterns } from './visibility';
+import { classify, createMatcher, effectiveColor, excludeSettingPatterns, filesExcludePatterns } from './visibility';
 import type { ColorName } from './palette';
 import type { RelPath } from './paths';
 import { rel } from './testHelpers';
@@ -60,6 +60,19 @@ describe('filesExcludePatterns', () => {
 
   test.each([['basura'], [undefined], [null], [42], [['a']]])('non-object %j gives no patterns', (setting) => {
     expect(filesExcludePatterns(setting)).toEqual([]);
+  });
+});
+
+describe('excludeSettingPatterns', () => {
+  test('keeps the string items of an array', () => {
+    expect(excludeSettingPatterns(['**/__init__.py', 42, null, '**/__pycache__'])).toEqual([
+      '**/__init__.py',
+      '**/__pycache__',
+    ]);
+  });
+
+  test.each([['basura'], [undefined], [null], [42], [{ a: true }]])('non-array %j gives no patterns', (setting) => {
+    expect(excludeSettingPatterns(setting)).toEqual([]);
   });
 });
 

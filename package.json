@@ -34,7 +34,104 @@
     "viewsWelcome": [
       {
         "view": "fileShelf.shelf",
-        "contents": "%view.welcome%"
+        "contents": "%view.welcome%",
+        "when": "fileShelf.empty"
+      }
+    ],
+    "configuration": {
+      "title": "FileShelf",
+      "properties": {
+        "fileShelf.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "%config.exclude%"
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "fileShelf.color.red",
+        "description": "%color.red%",
+        "defaults": {
+          "dark": "charts.red",
+          "light": "charts.red",
+          "highContrast": "charts.red",
+          "highContrastLight": "charts.red"
+        }
+      },
+      {
+        "id": "fileShelf.color.orange",
+        "description": "%color.orange%",
+        "defaults": {
+          "dark": "charts.orange",
+          "light": "charts.orange",
+          "highContrast": "charts.orange",
+          "highContrastLight": "charts.orange"
+        }
+      },
+      {
+        "id": "fileShelf.color.yellow",
+        "description": "%color.yellow%",
+        "defaults": {
+          "dark": "charts.yellow",
+          "light": "charts.yellow",
+          "highContrast": "charts.yellow",
+          "highContrastLight": "charts.yellow"
+        }
+      },
+      {
+        "id": "fileShelf.color.green",
+        "description": "%color.green%",
+        "defaults": {
+          "dark": "charts.green",
+          "light": "charts.green",
+          "highContrast": "charts.green",
+          "highContrastLight": "charts.green"
+        }
+      },
+      {
+        "id": "fileShelf.color.cyan",
+        "description": "%color.cyan%",
+        "defaults": {
+          "dark": "terminal.ansiCyan",
+          "light": "terminal.ansiCyan",
+          "highContrast": "terminal.ansiCyan",
+          "highContrastLight": "terminal.ansiCyan"
+        }
+      },
+      {
+        "id": "fileShelf.color.blue",
+        "description": "%color.blue%",
+        "defaults": {
+          "dark": "charts.blue",
+          "light": "charts.blue",
+          "highContrast": "charts.blue",
+          "highContrastLight": "charts.blue"
+        }
+      },
+      {
+        "id": "fileShelf.color.purple",
+        "description": "%color.purple%",
+        "defaults": {
+          "dark": "charts.purple",
+          "light": "charts.purple",
+          "highContrast": "charts.purple",
+          "highContrastLight": "charts.purple"
+        }
+      },
+      {
+        "id": "fileShelf.color.pink",
+        "description": "%color.pink%",
+        "defaults": {
+          "dark": "terminal.ansiMagenta",
+          "light": "terminal.ansiMagenta",
+          "highContrast": "terminal.ansiMagenta",
+          "highContrastLight": "terminal.ansiMagenta"
+        }
       }
     ]
   },

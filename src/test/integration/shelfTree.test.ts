@@ -1,0 +1,137 @@
+import * as assert from 'node:assert';
+import * as vscode from 'vscode';
+import { rel } from '../../core/testHelpers';
+import type { FileShelfApi } from '../../extension';
+import type { ShelfNode } from '../../extension/shelfTree';
+import { toFileUri, toShelfUri } from '../../extension/shelfUri';
+import { deleteConfig, fixtureUri, getApi, writeConfig } from './helpers';
+
+function labelOf(item: vscode.TreeItem): string {
+  const { label } = item;
+  if (label === undefined) return '';
+  return typeof label === 'string' ? label : label.label;
+}
+
+suite('ShelfTreeProvider', () => {
+  let api: FileShelfApi;
+
+  const children = (node?: ShelfNode): Promise<ShelfNode[]> => api.tree.getChildren(node);
+  const labels = (nodes: readonly ShelfNode[]): string[] => nodes.map((node) => labelOf(api.tree.getTreeItem(node)));
+
+  async function child(parent: ShelfNode | undefined, label: string): Promise<ShelfNode> {
+    const found = (await children(parent)).find((node) => labelOf(api.tree.getTreeItem(node)) === label);
+    assert.ok(found, `no child "${label}"`);
+    return found;
+  }
+
+  suiteSetup(async () => {
+    api = await getApi();
+  });
+
+  teardown(async () => {
+    api.store.showHidden = false;
+    await deleteConfig(api);
+  });
+
+  test('the fileshelf URI round-trips to the exact file URI', () => {
+    const uri = fixtureUri('notas con espacios/año #1.md');
+    const shelfUri = toShelfUri(uri);
+    assert.strictEqual(shelfUri.scheme, 'fileshelf');
+    assert.strictEqual(toFileUri(shelfUri).toString(), uri.toString());
+    assert.strictEqual(toFileUri(shelfUri).fsPath, uri.fsPath);
+  });
+
+  test('without fileshelf.json the shelf is empty', async () => {
+    assert.deepStrictEqual(await children(), []);
+  });
+
+  test('entries are the roots, and children skip filtered items', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const roots = await children();
+    assert.deepStrictEqual(labels(roots), ['pipeline']);
+    const [pipeline] = roots;
+    assert.ok(pipeline);
+    assert.strictEqual(api.tree.getTreeItem(pipeline).contextValue, 'entry');
+    assert.deepStrictEqual(labels(await children(pipeline)), ['raw', 'staging', 'cli.py']);
+  });
+
+  test('folders and files get their tree item shape', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const pipeline = await child(undefined, 'pipeline');
+    const staging = api.tree.getTreeItem(await child(pipeline, 'staging'));
+    const cli = api.tree.getTreeItem(await child(pipeline, 'cli.py'));
+
+    assert.strictEqual(staging.contextValue, 'dir');
+    assert.strictEqual(staging.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+    assert.strictEqual(staging.resourceUri?.scheme, 'fileshelf');
+
+    assert.strictEqual(cli.contextValue, 'file');
+    assert.strictEqual(cli.collapsibleState, vscode.TreeItemCollapsibleState.None);
+    assert.strictEqual(cli.command?.command, 'vscode.open');
+    assert.deepStrictEqual(
+      cli.command.arguments?.map((arg: unknown) => String(arg)),
+      [fixtureUri('pipeline/cli.py').toString()],
+    );
+  });
+
+  test('hidden items disappear, and come back dimmed with showHidden', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], hidden: ['pipeline/raw'] });
+    const pipeline = await child(undefined, 'pipeline');
+    assert.deepStrictEqual(labels(await children(pipeline)), ['staging', 'cli.py']);
+
+    api.store.showHidden = true;
+    const raw = await child(pipeline, 'raw');
+    assert.strictEqual(api.tree.getTreeItem(raw).contextValue, 'dir.hidden');
+  });
+
+  test('children are sorted naturally and case-insensitively', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const staging = await child(await child(undefined, 'pipeline'), 'staging');
+    assert.deepStrictEqual(labels(await children(staging)), ['merge.py', 'Stage.py']);
+  });
+
+  test('nested entries are both roots, with distinct ids for the same file', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline', 'pipeline/staging'] });
+    const [pipeline, staging, ...rest] = await children();
+    assert.ok(pipeline && staging);
+    assert.deepStrictEqual(labels([pipeline, staging, ...rest]), ['pipeline', 'staging']);
+
+    const viaPipeline = await child(await child(pipeline, 'staging'), 'merge.py');
+    const viaStaging = await child(staging, 'merge.py');
+    assert.notStrictEqual(api.tree.getTreeItem(viaPipeline).id, api.tree.getTreeItem(viaStaging).id);
+  });
+
+  test('an entry whose folder does not exist is "not found" and has no children', async () => {
+    await writeConfig(api, { version: 1, entries: ['no-existe'] });
+    const [entry] = await children();
+    assert.ok(entry?.kind === 'entry');
+    assert.strictEqual(entry.exists, false);
+    const item = api.tree.getTreeItem(entry);
+    assert.strictEqual(item.description, 'not found');
+    assert.strictEqual(item.contextValue, 'entry.missing');
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.None);
+    assert.deepStrictEqual(await children(entry), []);
+  });
+
+  test('an invalid fileshelf.json gives a single error node', async () => {
+    await writeConfig(api, '{ "version": 1, ');
+    const roots = await children();
+    assert.strictEqual(roots.length, 1);
+    assert.strictEqual(roots[0]?.kind, 'invalid');
+    const item = api.tree.getTreeItem(roots[0]);
+    assert.strictEqual(labelOf(item), 'fileshelf.json is not valid');
+    assert.strictEqual(item.contextValue, 'invalid');
+    assert.strictEqual(item.command?.command, 'vscode.open');
+  });
+
+  test('findNodes returns every delivered node with that path', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline', 'pipeline/staging'] });
+    const [pipeline, staging] = await children();
+    assert.ok(pipeline && staging);
+    await child(pipeline, 'staging');
+
+    const found = api.tree.findNodes({ folder: pipeline.folder, path: rel('pipeline/staging') });
+    assert.deepStrictEqual(found.map((node) => node.kind).sort(), ['dir', 'entry']);
+    assert.ok(found.includes(staging), 'findNodes returns the delivered instances');
+  });
+});

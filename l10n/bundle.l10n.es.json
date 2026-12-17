@@ -1,1 +1,6 @@
-{}
+{
+  "Save .vscode/fileshelf.json before changing the shelf.": "Guarda .vscode/fileshelf.json antes de cambiar la estantería.",
+  "fileshelf.json is not valid; fix it before changing the shelf.": "fileshelf.json no es válido; corrígelo antes de cambiar la estantería.",
+  "not found": "no encontrada",
+  "fileshelf.json is not valid": "fileshelf.json no es válido"
+}

@@ -27,6 +27,12 @@ export function filesExcludePatterns(setting: unknown): string[] {
   return Object.entries(setting).flatMap(([pattern, value]) => (value === true ? [pattern] : []));
 }
 
+/** Patterns of a `fileShelf.exclude` setting: the string items of an array. */
+export function excludeSettingPatterns(setting: unknown): string[] {
+  if (!Array.isArray(setting)) return [];
+  return setting.filter((item): item is string => typeof item === 'string');
+}
+
 export type Visibility = 'visible' | 'hiddenShown' | 'notShown';
 
 /**

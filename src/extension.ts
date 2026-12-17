@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { registerCommands } from './extension/commands';
 import { ShelfDecorationProvider } from './extension/decorations';
 import { ShelfStore } from './extension/shelfStore';
 import { isShelfEmpty, ShelfTreeProvider } from './extension/shelfTree';
@@ -30,6 +31,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileSh
       updateEmptyContext();
       tree.refresh();
     }),
+    ...registerCommands({ store, tree, view }),
   );
   return { store, tree, decorations };
 }

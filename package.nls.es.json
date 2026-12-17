@@ -9,5 +9,13 @@
   "color.cyan": "FileShelf: Cian",
   "color.blue": "FileShelf: Azul",
   "color.purple": "FileShelf: Morado",
-  "color.pink": "FileShelf: Rosa"
+  "color.pink": "FileShelf: Rosa",
+  "cmd.addEntry": "Añadir a FileShelf",
+  "cmd.hide": "Ocultar",
+  "cmd.removeEntry": "Quitar de FileShelf",
+  "cmd.unhide": "Mostrar de nuevo",
+  "cmd.setColor": "Color…",
+  "cmd.showHidden": "Mostrar ocultos",
+  "cmd.hideHidden": "Esconder ocultos",
+  "cmd.openConfig": "Abrir fileshelf.json"
 }

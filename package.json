@@ -133,7 +133,129 @@
           "highContrastLight": "terminal.ansiMagenta"
         }
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "fileShelf.addEntry",
+        "title": "%cmd.addEntry%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.hide",
+        "title": "%cmd.hide%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.removeEntry",
+        "title": "%cmd.removeEntry%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.unhide",
+        "title": "%cmd.unhide%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.setColor",
+        "title": "%cmd.setColor%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.showHidden",
+        "title": "%cmd.showHidden%",
+        "category": "FileShelf",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "fileShelf.hideHidden",
+        "title": "%cmd.hideHidden%",
+        "category": "FileShelf",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "fileShelf.openConfig",
+        "title": "%cmd.openConfig%",
+        "category": "FileShelf"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "fileShelf.addEntry",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.hide",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.removeEntry",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.unhide",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.setColor",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.showHidden",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.hideHidden",
+          "when": "false"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "fileShelf.addEntry",
+          "when": "explorerResourceIsFolder",
+          "group": "2_workspace@10"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "fileShelf.showHidden",
+          "when": "view == fileShelf.shelf && !fileShelf.showHidden",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fileShelf.hideHidden",
+          "when": "view == fileShelf.shelf && fileShelf.showHidden",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fileShelf.openConfig",
+          "when": "view == fileShelf.shelf",
+          "group": "9_config@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "fileShelf.setColor",
+          "when": "view == fileShelf.shelf && viewItem =~ /^(entry|dir)$/",
+          "group": "1_shelf@1"
+        },
+        {
+          "command": "fileShelf.hide",
+          "when": "view == fileShelf.shelf && viewItem =~ /^(dir|file)$/",
+          "group": "1_shelf@2"
+        },
+        {
+          "command": "fileShelf.unhide",
+          "when": "view == fileShelf.shelf && viewItem =~ /\\.hidden$/",
+          "group": "1_shelf@2"
+        },
+        {
+          "command": "fileShelf.removeEntry",
+          "when": "view == fileShelf.shelf && viewItem =~ /^entry/",
+          "group": "9_remove@1"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

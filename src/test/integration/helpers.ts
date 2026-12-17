@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import * as vscode from 'vscode';
+import * as assert from 'node:assert';
 import type { FileShelfApi } from '../../extension';
 import { parseConfig, type ConfigState } from '../../core/config';
+import type { ShelfNode } from '../../extension/shelfTree';
 
 export async function getApi(): Promise<FileShelfApi> {
   const ext = vscode.extensions.getExtension<FileShelfApi>('goscudev.fileshelf');
@@ -55,4 +57,25 @@ export async function deleteConfig(api: FileShelfApi): Promise<void> {
     // Already absent.
   }
   await waitFor(() => stateOf(api).kind === 'absent', 'the store to see fileshelf.json absent');
+}
+
+export function labelOf(item: vscode.TreeItem): string {
+  const { label } = item;
+  if (label === undefined) return '';
+  return typeof label === 'string' ? label : label.label;
+}
+
+/** The child of `parent` (the roots when `undefined`) whose label is `label`, as the tree delivers it. */
+export async function childNode(api: FileShelfApi, parent: ShelfNode | undefined, label: string): Promise<ShelfNode> {
+  const found = (await api.tree.getChildren(parent)).find((node) => labelOf(api.tree.getTreeItem(node)) === label);
+  assert.ok(found, `no child "${label}"`);
+  return found;
+}
+
+/** Follows labels from the roots: `nodeAt(api, 'pipeline', 'staging')`. */
+export async function nodeAt(api: FileShelfApi, ...labels: string[]): Promise<ShelfNode> {
+  let node: ShelfNode | undefined;
+  for (const label of labels) node = await childNode(api, node, label);
+  assert.ok(node, 'nodeAt needs at least one label');
+  return node;
 }

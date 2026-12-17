@@ -4,13 +4,7 @@ import { rel } from '../../core/testHelpers';
 import type { FileShelfApi } from '../../extension';
 import type { ShelfNode } from '../../extension/shelfTree';
 import { toFileUri, toShelfUri } from '../../extension/shelfUri';
-import { deleteConfig, fixtureUri, getApi, writeConfig } from './helpers';
-
-function labelOf(item: vscode.TreeItem): string {
-  const { label } = item;
-  if (label === undefined) return '';
-  return typeof label === 'string' ? label : label.label;
-}
+import { childNode, deleteConfig, fixtureUri, getApi, labelOf, writeConfig } from './helpers';
 
 suite('ShelfTreeProvider', () => {
   let api: FileShelfApi;
@@ -18,11 +12,7 @@ suite('ShelfTreeProvider', () => {
   const children = (node?: ShelfNode): Promise<ShelfNode[]> => api.tree.getChildren(node);
   const labels = (nodes: readonly ShelfNode[]): string[] => nodes.map((node) => labelOf(api.tree.getTreeItem(node)));
 
-  async function child(parent: ShelfNode | undefined, label: string): Promise<ShelfNode> {
-    const found = (await children(parent)).find((node) => labelOf(api.tree.getTreeItem(node)) === label);
-    assert.ok(found, `no child "${label}"`);
-    return found;
-  }
+  const child = (parent: ShelfNode | undefined, label: string): Promise<ShelfNode> => childNode(api, parent, label);
 
   suiteSetup(async () => {
     api = await getApi();

@@ -1,0 +1,190 @@
+import * as assert from 'node:assert';
+import * as vscode from 'vscode';
+import type { ShelfConfig } from '../../core/config';
+import type { FileShelfApi } from '../../extension';
+import {
+  configUri,
+  deleteConfig,
+  fixtureFolder,
+  fixtureUri,
+  getApi,
+  nodeAt,
+  readConfigFile,
+  stateOf,
+  writeConfig,
+} from './helpers';
+
+function configOf(api: FileShelfApi): ShelfConfig {
+  const state = stateOf(api);
+  assert.ok(state.kind === 'ok', `expected a valid fileshelf.json, got ${state.kind}`);
+  return state.config;
+}
+
+async function fileExists(uri: vscode.Uri): Promise<boolean> {
+  try {
+    await vscode.workspace.fs.stat(uri);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Runs a command that opens a quick pick and answers it with `answer`
+ * (repeated until the command settles, since the pick opens asynchronously).
+ */
+async function answerQuickPick(run: Thenable<unknown>, answer: string): Promise<void> {
+  let settled = false;
+  const done = Promise.resolve(run).finally(() => {
+    settled = true;
+  });
+  const start = Date.now();
+  while (!settled) {
+    if (Date.now() - start > 5000) throw new Error(`the quick pick never closed with ${answer}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!settled) await vscode.commands.executeCommand(answer);
+  }
+  await done;
+}
+
+suite('commands', () => {
+  let api: FileShelfApi;
+
+  suiteSetup(async () => {
+    api = await getApi();
+  });
+
+  teardown(async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await vscode.commands.executeCommand('fileShelf.hideHidden');
+    await deleteConfig(api);
+  });
+
+  test('every contributed command is registered', async () => {
+    const registered = new Set(await vscode.commands.getCommands(true));
+    const expected = [
+      'fileShelf.addEntry',
+      'fileShelf.hide',
+      'fileShelf.removeEntry',
+      'fileShelf.unhide',
+      'fileShelf.setColor',
+      'fileShelf.showHidden',
+      'fileShelf.hideHidden',
+      'fileShelf.openConfig',
+    ];
+    assert.deepStrictEqual(
+      expected.filter((id) => !registered.has(id)),
+      [],
+    );
+  });
+
+  test('addEntry creates fileshelf.json with the folder', async () => {
+    const staging = fixtureUri('pipeline/staging');
+    await vscode.commands.executeCommand('fileShelf.addEntry', staging, [staging]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline/staging']);
+  });
+
+  test('addEntry with several selected folders adds them all', async () => {
+    const pipeline = fixtureUri('pipeline');
+    const notes = fixtureUri('notas con espacios');
+    await vscode.commands.executeCommand('fileShelf.addEntry', pipeline, [pipeline, notes]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline', 'notas con espacios']);
+  });
+
+  test('adding the same folder twice keeps a single entry', async () => {
+    const pipeline = fixtureUri('pipeline');
+    await vscode.commands.executeCommand('fileShelf.addEntry', pipeline, [pipeline]);
+    const once = await readConfigFile();
+    await vscode.commands.executeCommand('fileShelf.addEntry', pipeline, [pipeline]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline']);
+    assert.strictEqual(await readConfigFile(), once);
+  });
+
+  test('addEntry refuses the workspace root, a file and anything outside the workspace', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const before = await readConfigFile();
+    const outside = vscode.Uri.joinPath(fixtureFolder().uri, '..');
+    const file = fixtureUri('pipeline/cli.py');
+    for (const uri of [fixtureFolder().uri, file, outside]) {
+      await vscode.commands.executeCommand('fileShelf.addEntry', uri, [uri]);
+    }
+    assert.strictEqual(await readConfigFile(), before);
+  });
+
+  test('addEntry on the root without fileshelf.json creates nothing', async () => {
+    const root = fixtureFolder().uri;
+    await vscode.commands.executeCommand('fileShelf.addEntry', root, [root]);
+    assert.strictEqual(await fileExists(configUri()), false);
+  });
+
+  test('hide and unhide a file node', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const hidden = await vscode.commands.executeCommand('fileShelf.hide', await nodeAt(api, 'pipeline', 'cli.py'));
+    assert.deepStrictEqual(hidden, { kind: 'written' });
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/cli.py']);
+
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    const shown = await vscode.commands.executeCommand('fileShelf.unhide', await nodeAt(api, 'pipeline', 'cli.py'));
+    assert.deepStrictEqual(shown, { kind: 'written' });
+    assert.deepStrictEqual([...configOf(api).hidden], []);
+  });
+
+  test('removeEntry drops the entry and keeps its colors', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], colors: { pipeline: 'blue' } });
+    await vscode.commands.executeCommand('fileShelf.removeEntry', await nodeAt(api, 'pipeline'));
+    const config = configOf(api);
+    assert.deepStrictEqual(config.entries, []);
+    assert.deepStrictEqual(Object.fromEntries(config.colors), { pipeline: 'blue' });
+  });
+
+  test('a comment written by hand survives hide', async () => {
+    await writeConfig(
+      api,
+      '{\n  // my notes\n  "version": 1,\n  "entries": ["pipeline"] // the pipeline\n}\n',
+    );
+    await vscode.commands.executeCommand('fileShelf.hide', await nodeAt(api, 'pipeline', 'staging'));
+    const text = await readConfigFile();
+    assert.match(text, /\/\/ my notes/);
+    assert.match(text, /\/\/ the pipeline/);
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/staging']);
+  });
+
+  test('setColor writes the picked color', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const staging = await nodeAt(api, 'pipeline', 'staging');
+    // The first item of the pick is Red.
+    await answerQuickPick(
+      vscode.commands.executeCommand('fileShelf.setColor', staging),
+      'workbench.action.acceptSelectedQuickOpenItem',
+    );
+    assert.deepStrictEqual(Object.fromEntries(configOf(api).colors), { 'pipeline/staging': 'red' });
+  });
+
+  test('cancelling setColor writes nothing', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], colors: { pipeline: 'blue' } });
+    const before = await readConfigFile();
+    await answerQuickPick(
+      vscode.commands.executeCommand('fileShelf.setColor', await nodeAt(api, 'pipeline')),
+      'workbench.action.closeQuickOpen',
+    );
+    assert.strictEqual(await readConfigFile(), before);
+  });
+
+  test('showHidden and hideHidden toggle the store', async () => {
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    assert.strictEqual(api.store.showHidden, true);
+    await vscode.commands.executeCommand('fileShelf.hideHidden');
+    assert.strictEqual(api.store.showHidden, false);
+  });
+
+  test('openConfig opens fileshelf.json', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    await vscode.commands.executeCommand('fileShelf.openConfig');
+    assert.strictEqual(vscode.window.activeTextEditor?.document.uri.toString(), configUri().toString());
+  });
+
+  test('openConfig without fileshelf.json opens nothing', async () => {
+    await vscode.commands.executeCommand('fileShelf.openConfig');
+    assert.strictEqual(vscode.window.activeTextEditor, undefined);
+  });
+});

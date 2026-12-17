@@ -2,5 +2,18 @@
   "Save .vscode/fileshelf.json before changing the shelf.": "Guarda .vscode/fileshelf.json antes de cambiar la estantería.",
   "fileshelf.json is not valid; fix it before changing the shelf.": "fileshelf.json no es válido; corrígelo antes de cambiar la estantería.",
   "not found": "no encontrada",
-  "fileshelf.json is not valid": "fileshelf.json no es válido"
+  "fileshelf.json is not valid": "fileshelf.json no es válido",
+  "Only folders inside the workspace can be added.": "Solo se pueden añadir carpetas del espacio de trabajo.",
+  "That folder is already the workspace root.": "Esa carpeta ya es la raíz del espacio de trabajo.",
+  "There is no shelf in this project yet.": "Aún no hay estantería en este proyecto.",
+  "Pick a color": "Elige un color",
+  "No color": "Sin color",
+  "Red": "Rojo",
+  "Orange": "Naranja",
+  "Yellow": "Amarillo",
+  "Green": "Verde",
+  "Cyan": "Cian",
+  "Blue": "Azul",
+  "Purple": "Morado",
+  "Pink": "Rosa"
 }

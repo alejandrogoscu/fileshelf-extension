@@ -95,12 +95,49 @@ suite('ShelfTreeProvider', () => {
     await writeConfig(api, { version: 1, entries: ['no-existe'] });
     const [entry] = await children();
     assert.ok(entry?.kind === 'entry');
-    assert.strictEqual(entry.exists, false);
+    assert.strictEqual(entry.target, 'missing');
     const item = api.tree.getTreeItem(entry);
     assert.strictEqual(item.description, 'not found');
     assert.strictEqual(item.contextValue, 'entry.missing');
     assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.None);
     assert.deepStrictEqual(await children(entry), []);
+  });
+
+  test('a file entry opens with one click and has no children', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline/cli.py'] });
+    const [entry, ...rest] = await children();
+    assert.deepStrictEqual(rest, []);
+    assert.ok(entry?.kind === 'entry');
+    assert.strictEqual(entry.target, 'file');
+    const item = api.tree.getTreeItem(entry);
+    assert.strictEqual(labelOf(item), 'cli.py');
+    assert.strictEqual(item.contextValue, 'entry.file');
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.None);
+    assert.strictEqual(item.resourceUri?.scheme, 'fileshelf');
+    assert.strictEqual(item.command?.command, 'vscode.open');
+    assert.deepStrictEqual(
+      item.command.arguments?.map((arg: unknown) => String(arg)),
+      [fixtureUri('pipeline/cli.py').toString()],
+    );
+    assert.deepStrictEqual(await children(entry), []);
+  });
+
+  test('a file entry shows even when a filter matches it', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline/__init__.py'] });
+    const [entry] = await children();
+    assert.ok(entry?.kind === 'entry');
+    assert.strictEqual(entry.target, 'file');
+    assert.strictEqual(labelOf(api.tree.getTreeItem(entry)), '__init__.py');
+  });
+
+  test('a missing file entry is "not found"', async () => {
+    await writeConfig(api, { version: 1, entries: ['no-existe.py'] });
+    const [entry] = await children();
+    assert.ok(entry?.kind === 'entry');
+    assert.strictEqual(entry.target, 'missing');
+    const item = api.tree.getTreeItem(entry);
+    assert.strictEqual(item.description, 'not found');
+    assert.strictEqual(item.contextValue, 'entry.missing');
   });
 
   test('an invalid fileshelf.json gives a single error node', async () => {

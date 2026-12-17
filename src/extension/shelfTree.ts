@@ -7,8 +7,11 @@ import { toShelfUri } from './shelfUri';
 
 type PathNode = Exclude<ShelfNode, { kind: 'invalid' }>;
 
+/** What an entry's path is on disk right now. */
+export type EntryTarget = 'folder' | 'file' | 'missing';
+
 export type ShelfNode =
-  | { kind: 'entry'; folder: vscode.WorkspaceFolder; path: RelPath; exists: boolean }
+  | { kind: 'entry'; folder: vscode.WorkspaceFolder; path: RelPath; target: EntryTarget }
   | { kind: 'dir'; folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath; hiddenShown: boolean }
   | { kind: 'file'; folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath; hiddenShown: boolean }
   | { kind: 'invalid'; folder: vscode.WorkspaceFolder; reason: string };
@@ -85,12 +88,18 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
       }
       case 'entry': {
         const { label, description } = this.labels.get(id) ?? { label: basename(node.path) };
-        if (!node.exists) {
+        if (node.target === 'missing') {
           const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.None);
           item.id = id;
           item.description = [description, vscode.l10n.t('not found')].filter(Boolean).join(' · ');
           item.iconPath = new vscode.ThemeIcon('warning');
           item.contextValue = 'entry.missing';
+          return item;
+        }
+        if (node.target === 'file') {
+          const item = this.fileItem({ id, label, node });
+          if (description !== undefined) item.description = description;
+          item.contextValue = 'entry.file';
           return item;
         }
         const item = this.folderItem({ id, label, node });
@@ -104,13 +113,8 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
         return item;
       }
       case 'file': {
-        const fileUri = fileUriOf(node);
-        const item = new vscode.TreeItem(basename(node.path), vscode.TreeItemCollapsibleState.None);
-        item.id = id;
-        item.resourceUri = toShelfUri(fileUri);
-        item.iconPath = vscode.ThemeIcon.File;
+        const item = this.fileItem({ id, label: basename(node.path), node });
         item.contextValue = node.hiddenShown ? 'file.hidden' : 'file';
-        item.command = { command: 'vscode.open', title: '', arguments: [fileUri] };
         return item;
       }
       default: {
@@ -125,7 +129,7 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
     const { folder, entry } = node;
     const parent = parentOf(node.path);
     if (parent === undefined || parent === entry) {
-      const candidate: ShelfNode = { kind: 'entry', folder, path: entry, exists: true };
+      const candidate: ShelfNode = { kind: 'entry', folder, path: entry, target: 'folder' };
       return this.delivered.get(nodeId(candidate)) ?? candidate;
     }
     const candidate: ShelfNode = {
@@ -167,6 +171,18 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
     return item;
   }
 
+  /** Opens with one click, like in the Explorer. */
+  private fileItem(args: { id: string; label: string; node: PathNode }): vscode.TreeItem {
+    const { id, label, node } = args;
+    const fileUri = fileUriOf(node);
+    const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.None);
+    item.id = id;
+    item.resourceUri = toShelfUri(fileUri);
+    item.iconPath = vscode.ThemeIcon.File;
+    item.command = { command: 'vscode.open', title: '', arguments: [fileUri] };
+    return item;
+  }
+
   private async rootNodes(): Promise<ShelfNode[]> {
     const shelves = this.store.folders;
     const perFolder = await Promise.all(
@@ -179,7 +195,7 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
               kind: 'entry',
               folder,
               path,
-              exists: await isDirectory(fileUriOf({ folder, path })),
+              target: await entryTarget(fileUriOf({ folder, path })),
             }),
           ),
         );
@@ -200,7 +216,7 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
 
   private async childNodes(node: ShelfNode): Promise<ShelfNode[]> {
     if (node.kind === 'invalid' || node.kind === 'file') return [];
-    if (node.kind === 'entry' && !node.exists) return [];
+    if (node.kind === 'entry' && node.target !== 'folder') return [];
     const { folder } = node;
     const entry = node.kind === 'entry' ? node.path : node.entry;
 
@@ -249,10 +265,14 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
   }
 }
 
-async function isDirectory(uri: vscode.Uri): Promise<boolean> {
+/** A symbolic link counts as what it points to; anything unreadable is missing. */
+async function entryTarget(uri: vscode.Uri): Promise<EntryTarget> {
   try {
-    return ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory) !== 0;
+    const { type } = await vscode.workspace.fs.stat(uri);
+    if ((type & vscode.FileType.Directory) !== 0) return 'folder';
+    if ((type & vscode.FileType.File) !== 0) return 'file';
+    return 'missing';
   } catch {
-    return false;
+    return 'missing';
   }
 }

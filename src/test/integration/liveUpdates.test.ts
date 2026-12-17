@@ -75,6 +75,7 @@ suite('live updates', () => {
     listener.dispose();
     await removeIfPresent(fixtureUri('pipeline/staging/validate.py'));
     await removeIfPresent(fixtureUri('nueva'));
+    await removeIfPresent(fixtureUri('nueva.md'));
     await deleteConfig(api);
   });
 
@@ -98,14 +99,35 @@ suite('live updates', () => {
   test('creating the folder of a missing entry refreshes the whole shelf', async () => {
     await writeConfig(api, { version: 1, entries: ['nueva'] });
     const [before] = await api.tree.getChildren();
-    assert.ok(before?.kind === 'entry' && !before.exists);
+    assert.ok(before?.kind === 'entry' && before.target === 'missing');
     await settle();
     changes = [];
 
     await vscode.workspace.fs.createDirectory(fixtureUri('nueva'));
     await waitFor(() => changes.includes(undefined), 'a full refresh', 2000);
     const [after] = await api.tree.getChildren();
-    assert.ok(after?.kind === 'entry' && after.exists);
+    assert.ok(after?.kind === 'entry' && after.target === 'folder');
+  });
+
+  test('creating and deleting the file of a file entry refreshes the whole shelf', async () => {
+    await writeConfig(api, { version: 1, entries: ['nueva.md'] });
+    const [before] = await api.tree.getChildren();
+    assert.ok(before?.kind === 'entry' && before.target === 'missing');
+    await settle();
+    changes = [];
+
+    const file = fixtureUri('nueva.md');
+    await vscode.workspace.fs.writeFile(file, new TextEncoder().encode('# new\n'));
+    await waitFor(() => changes.includes(undefined), 'a full refresh after the create', 2000);
+    const [created] = await api.tree.getChildren();
+    assert.ok(created?.kind === 'entry' && created.target === 'file');
+
+    await settle();
+    changes = [];
+    await vscode.workspace.fs.delete(file);
+    await waitFor(() => changes.includes(undefined), 'a full refresh after the delete', 2000);
+    const [deleted] = await api.tree.getChildren();
+    assert.ok(deleted?.kind === 'entry' && deleted.target === 'missing');
   });
 
   test('renaming a folder in VS Code carries its color along', async () => {
@@ -134,6 +156,33 @@ suite('live updates', () => {
           const state = stateOf(api);
           return state.kind === 'ok' && state.config.colors.get(rel('pipeline/staging')) === 'green';
         }, 'the color to follow the rename back');
+      }
+    }
+  });
+
+  test('renaming a file entry in VS Code rewrites the entry', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline/cli.py'] });
+    const from = fixtureUri('pipeline/cli.py');
+    const to = fixtureUri('pipeline/main.py');
+    const rename = async (source: vscode.Uri, target: vscode.Uri): Promise<void> => {
+      const edit = new vscode.WorkspaceEdit();
+      edit.renameFile(source, target);
+      assert.strictEqual(await vscode.workspace.applyEdit(edit), true);
+    };
+
+    await rename(from, to);
+    try {
+      await waitFor(() => {
+        const state = stateOf(api);
+        return state.kind === 'ok' && state.config.entries.includes(rel('pipeline/main.py'));
+      }, 'the entry to follow the rename');
+    } finally {
+      if (await exists(to)) {
+        await rename(to, from);
+        await waitFor(() => {
+          const state = stateOf(api);
+          return state.kind === 'ok' && state.config.entries.includes(rel('pipeline/cli.py'));
+        }, 'the entry to follow the rename back');
       }
     }
   });

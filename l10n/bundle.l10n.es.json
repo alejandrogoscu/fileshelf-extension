@@ -3,7 +3,7 @@
   "fileshelf.json is not valid; fix it before changing the shelf.": "fileshelf.json no es válido; corrígelo antes de cambiar la estantería.",
   "not found": "no encontrada",
   "fileshelf.json is not valid": "fileshelf.json no es válido",
-  "Only folders inside the workspace can be added.": "Solo se pueden añadir carpetas del espacio de trabajo.",
+  "Only files and folders inside the workspace can be added.": "Solo se pueden añadir archivos y carpetas del espacio de trabajo.",
   "That folder is already the workspace root.": "Esa carpeta ya es la raíz del espacio de trabajo.",
   "There is no shelf in this project yet.": "Aún no hay estantería en este proyecto.",
   "Pick a color": "Elige un color",

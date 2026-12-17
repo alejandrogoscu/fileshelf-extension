@@ -212,7 +212,7 @@
       "explorer/context": [
         {
           "command": "fileShelf.addEntry",
-          "when": "explorerResourceIsFolder",
+          "when": "!explorerResourceIsRoot",
           "group": "2_workspace@10"
         }
       ],
@@ -236,7 +236,7 @@
       "view/item/context": [
         {
           "command": "fileShelf.setColor",
-          "when": "view == fileShelf.shelf && viewItem =~ /^(entry|dir)$/",
+          "when": "view == fileShelf.shelf && viewItem =~ /^(entry|entry\\.file|dir)$/",
           "group": "1_shelf@1"
         },
         {

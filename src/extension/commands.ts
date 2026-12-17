@@ -46,13 +46,13 @@ function nodeTarget(arg: unknown, view: vscode.TreeView<ShelfNode>): Located | u
   return { folder, path };
 }
 
-type Candidate = { kind: 'folder'; located: Located } | { kind: 'rejected'; message: string };
+type Candidate = { kind: 'accepted'; located: Located } | { kind: 'rejected'; message: string };
 
-/** Whether a URI from the Explorer can become an entry. */
+/** Whether a URI from the Explorer (a file or a folder) can become an entry. */
 async function entryCandidate(uri: vscode.Uri): Promise<Candidate> {
   const outside: Candidate = {
     kind: 'rejected',
-    message: vscode.l10n.t('Only folders inside the workspace can be added.'),
+    message: vscode.l10n.t('Only files and folders inside the workspace can be added.'),
   };
   const folder = vscode.workspace.getWorkspaceFolder(uri);
   if (folder === undefined) return outside;
@@ -60,13 +60,14 @@ async function entryCandidate(uri: vscode.Uri): Promise<Candidate> {
     return { kind: 'rejected', message: vscode.l10n.t('That folder is already the workspace root.') };
   }
   const located = relPathOf(uri);
-  if (located === undefined || !(await isDirectory(uri))) return outside;
-  return { kind: 'folder', located };
+  if (located === undefined || !(await existsOnDisk(uri))) return outside;
+  return { kind: 'accepted', located };
 }
 
-async function isDirectory(uri: vscode.Uri): Promise<boolean> {
+async function existsOnDisk(uri: vscode.Uri): Promise<boolean> {
   try {
-    return ((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory) !== 0;
+    await vscode.workspace.fs.stat(uri);
+    return true;
   } catch {
     return false;
   }
@@ -99,7 +100,7 @@ export function registerCommands(args: {
       kind: 'entry',
       folder,
       path,
-      exists: true,
+      target: 'folder',
     };
     try {
       await view.reveal(node, { select: true, focus: true });

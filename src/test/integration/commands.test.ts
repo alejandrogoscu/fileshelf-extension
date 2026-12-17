@@ -100,15 +100,29 @@ suite('commands', () => {
     assert.strictEqual(await readConfigFile(), once);
   });
 
-  test('addEntry refuses the workspace root, a file and anything outside the workspace', async () => {
+  test('addEntry refuses the workspace root, a missing path and anything outside the workspace', async () => {
     await writeConfig(api, { version: 1, entries: ['pipeline'] });
     const before = await readConfigFile();
     const outside = vscode.Uri.joinPath(fixtureFolder().uri, '..');
-    const file = fixtureUri('pipeline/cli.py');
-    for (const uri of [fixtureFolder().uri, file, outside]) {
+    const outsideFile = vscode.Uri.joinPath(fixtureFolder().uri, '..', '..', 'package.json');
+    const missing = fixtureUri('pipeline/no-existe.py');
+    for (const uri of [fixtureFolder().uri, outside, outsideFile, missing]) {
       await vscode.commands.executeCommand('fileShelf.addEntry', uri, [uri]);
     }
     assert.strictEqual(await readConfigFile(), before);
+  });
+
+  test('addEntry adds a file', async () => {
+    const cli = fixtureUri('pipeline/cli.py');
+    await vscode.commands.executeCommand('fileShelf.addEntry', cli, [cli]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline/cli.py']);
+  });
+
+  test('addEntry with folders and files selected together adds them all', async () => {
+    const staging = fixtureUri('pipeline/staging');
+    const notes = fixtureUri('notas con espacios/año #1.md');
+    await vscode.commands.executeCommand('fileShelf.addEntry', staging, [staging, notes]);
+    assert.deepStrictEqual(configOf(api).entries, ['pipeline/staging', 'notas con espacios/año #1.md']);
   });
 
   test('addEntry on the root without fileshelf.json creates nothing', async () => {
@@ -158,6 +172,15 @@ suite('commands', () => {
       'workbench.action.acceptSelectedQuickOpenItem',
     );
     assert.deepStrictEqual(Object.fromEntries(configOf(api).colors), { 'pipeline/staging': 'red' });
+  });
+
+  test('setColor works on a file entry', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline/cli.py'] });
+    await answerQuickPick(
+      vscode.commands.executeCommand('fileShelf.setColor', await nodeAt(api, 'cli.py')),
+      'workbench.action.acceptSelectedQuickOpenItem',
+    );
+    assert.deepStrictEqual(Object.fromEntries(configOf(api).colors), { 'pipeline/cli.py': 'red' });
   });
 
   test('cancelling setColor writes nothing', async () => {

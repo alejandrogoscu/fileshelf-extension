@@ -2,12 +2,16 @@ import { describe, expect, test } from 'vitest';
 import { parseConfig, type ShelfConfig } from './config';
 import {
   addEntry,
+  addExclude,
   createConfigText,
   hidePath,
   removeEntry,
+  removeExclude,
   renamePath,
   setColor,
+  showPath,
   unhidePath,
+  unshowPath,
 } from './edits';
 import { rel } from './testHelpers';
 
@@ -46,7 +50,9 @@ describe('createConfigText', () => {
     expect(config.entries).toEqual(['pipeline']);
     expect(config.exclude).toEqual([]);
     expect(config.hidden.size).toBe(0);
+    expect(config.shown.size).toBe(0);
     expect(config.colors.size).toBe(0);
+    expect(text).toContain('"shown": []');
   });
 
   test('is indented with 2 spaces and ends with a newline', () => {
@@ -181,6 +187,64 @@ describe('hidePath / unhidePath', () => {
   });
 });
 
+describe('addExclude / removeExclude', () => {
+  test('addExclude appends the pattern and keeps comments', () => {
+    const text = addExclude({ text: BASE, pattern: '**/cli.py' });
+    expect(configOf(text).exclude).toEqual(['**/*.test.py', '**/cli.py']);
+    expect(text).toContain('// lo que toco a diario');
+    expect(text).toContain('/* colores */');
+  });
+
+  test('addExclude is idempotent', () => {
+    const once = addExclude({ text: BASE, pattern: '**/cli.py' });
+    expect(addExclude({ text: once, pattern: '**/cli.py' })).toBe(once);
+  });
+
+  test('addExclude creates the exclude property when it is missing', () => {
+    const text = addExclude({ text: '{ "version": 1 }', pattern: '**/__init__.py' });
+    expect(configOf(text).exclude).toEqual(['**/__init__.py']);
+  });
+
+  test('removeExclude removes only that pattern and keeps the rest of the file', () => {
+    const text = removeExclude({ text: BASE, pattern: '**/*.test.py' });
+    const config = configOf(text);
+    expect(config.exclude).toEqual([]);
+    expect({ ...config, exclude: [] }).toEqual({ ...configOf(BASE), exclude: [] });
+    expect(text).toContain('// lo que toco a diario');
+    expect(text).toContain('/* colores */');
+  });
+
+  test('removeExclude leaves the other patterns', () => {
+    const text = '{ "version": 1, "exclude": ["**/merge.py", "**/cli.py"] }';
+    expect(configOf(removeExclude({ text, pattern: '**/cli.py' })).exclude).toEqual(['**/merge.py']);
+  });
+
+  test('removeExclude does nothing for a pattern that is not there', () => {
+    expect(removeExclude({ text: BASE, pattern: '**/cli.py' })).toBe(BASE);
+  });
+});
+
+describe('showPath / unshowPath', () => {
+  const INIT = rel('p/__init__.py');
+
+  test('showPath creates shown when missing and unshowPath empties it', () => {
+    const shown = showPath({ text: '{ "version": 1 }', path: INIT });
+    expect([...configOf(shown).shown]).toEqual(['p/__init__.py']);
+    expect(configOf(unshowPath({ text: shown, path: INIT })).shown.size).toBe(0);
+  });
+
+  test('showPath is idempotent and keeps comments', () => {
+    const once = showPath({ text: BASE, path: INIT });
+    expect(showPath({ text: once, path: INIT })).toBe(once);
+    expect(once).toContain('// lo que toco a diario');
+    expect(once).toContain('/* colores */');
+  });
+
+  test('unshowPath does nothing for a path that is not shown', () => {
+    expect(unshowPath({ text: BASE, path: INIT })).toBe(BASE);
+  });
+});
+
 describe('setColor', () => {
   test('undefined removes the key', () => {
     const sources = rel('backend/src/zukan/pipeline/sources');
@@ -214,6 +278,11 @@ describe('setColor', () => {
 });
 
 describe('renamePath', () => {
+  test('rewrites shown too', () => {
+    const text = '{ "version": 1, "shown": ["p/__init__.py", "q/x"] }';
+    expect([...configOf(renamePath({ text, from: rel('p'), to: rel('r') })).shown]).toEqual(['r/__init__.py', 'q/x']);
+  });
+
   test('rewrites entries, hidden and colors under the renamed folder', () => {
     const text = renamePath({ text: BASE, from: rel('backend'), to: rel('api') });
     const config = configOf(text);

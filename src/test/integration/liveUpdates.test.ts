@@ -212,7 +212,7 @@ suite('PersistentExpandedState', () => {
     const view = { onDidExpandElement: expand.event, onDidCollapseElement: collapse.event };
     const folder = vscode.workspace.workspaceFolders?.[0];
     assert.ok(folder);
-    const node: ShelfNode = { kind: 'dir', folder, entry: rel('pipeline'), path: rel('pipeline/staging'), hiddenShown: false };
+    const node: ShelfNode = { kind: 'dir', folder, entry: rel('pipeline'), path: rel('pipeline/staging'), look: 'normal' };
 
     const first = new PersistentExpandedState({ memento, view });
     assert.strictEqual(first.has(nodeId(node)), false);

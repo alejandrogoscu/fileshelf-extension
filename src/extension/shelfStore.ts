@@ -5,15 +5,25 @@ import {
   excludeSettingPatterns,
   filesExcludePatterns,
   type Matcher,
+  type VisibilityRules,
 } from '../core/visibility';
 
 export type FolderShelf = {
   readonly folder: vscode.WorkspaceFolder;
   readonly configUri: vscode.Uri;
   readonly state: ConfigState;
-  /** `files.exclude` ∪ `fileShelf.exclude` ∪ the `exclude` of fileshelf.json. */
+  /** `files.exclude`: never shown. */
+  readonly isExcluded: Matcher;
+  /** `fileShelf.exclude` ∪ the `exclude` of fileshelf.json: shown dimmed with showHidden. */
   readonly isFiltered: Matcher;
 };
+
+/** What decides how a path inside an entry shows; `undefined` unless fileshelf.json is valid. */
+export function visibilityRules(shelf: FolderShelf): VisibilityRules | undefined {
+  if (shelf.state.kind !== 'ok') return undefined;
+  const { hidden, shown } = shelf.state.config;
+  return { isExcluded: shelf.isExcluded, isFiltered: shelf.isFiltered, hidden, shown };
+}
 
 export type UpdateResult =
   | { kind: 'written' }
@@ -51,10 +61,14 @@ function stateOf(read: ConfigRead): ConfigState {
   return read.kind === 'read' ? parseConfig(read.text) : { kind: 'invalid', reason: read.reason };
 }
 
-function settingsPatterns(folder: vscode.WorkspaceFolder): string[] {
-  const filesExclude: unknown = vscode.workspace.getConfiguration('files', folder.uri).get('exclude');
-  const shelfExclude: unknown = vscode.workspace.getConfiguration('fileShelf', folder.uri).get('exclude');
-  return [...filesExcludePatterns(filesExclude), ...excludeSettingPatterns(shelfExclude)];
+function filesExcludeOf(folder: vscode.WorkspaceFolder): string[] {
+  const setting: unknown = vscode.workspace.getConfiguration('files', folder.uri).get('exclude');
+  return filesExcludePatterns(setting);
+}
+
+function shelfExcludeSettingOf(folder: vscode.WorkspaceFolder): string[] {
+  const setting: unknown = vscode.workspace.getConfiguration('fileShelf', folder.uri).get('exclude');
+  return excludeSettingPatterns(setting);
 }
 
 /**
@@ -223,8 +237,9 @@ export class ShelfStore implements vscode.Disposable {
     if (this.loadGeneration.get(key) !== generation || !this.watchers.has(key)) return false;
 
     const shelfExclude = state.kind === 'ok' ? state.config.exclude : [];
-    const isFiltered = createMatcher([...settingsPatterns(folder), ...shelfExclude]);
-    this.shelves.set(key, { folder, configUri, state, isFiltered });
+    const isExcluded = createMatcher(filesExcludeOf(folder));
+    const isFiltered = createMatcher([...shelfExcludeSettingOf(folder), ...shelfExclude]);
+    this.shelves.set(key, { folder, configUri, state, isExcluded, isFiltered });
     return true;
   }
 }

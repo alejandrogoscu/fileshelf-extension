@@ -2,18 +2,22 @@ import * as vscode from 'vscode';
 import { z } from 'zod';
 import {
   addEntry,
+  addExclude,
   createConfigText,
   hidePath,
   removeEntry,
+  removeExclude,
   setColor,
+  showPath,
   unhidePath,
+  unshowPath,
 } from '../core/edits';
 import { colorThemeId, PALETTE, type ColorName } from '../core/palette';
 import { basename, enclosingEntry, isRelPath, type RelPath } from '../core/paths';
-import { classify, shownWithin } from '../core/visibility';
+import { classify, namePattern, shownWithin } from '../core/visibility';
 import { colorLabel } from './colorLabels';
-import type { ShelfStore, UpdateResult } from './shelfStore';
-import { fileUriOf, type ShelfNode, type ShelfTreeProvider } from './shelfTree';
+import { visibilityRules, type ShelfStore, type UpdateResult } from './shelfStore';
+import { fileUriOf, lookOf, type ShelfNode, type ShelfTreeProvider } from './shelfTree';
 import { relPathOf } from './shelfUri';
 
 type Located = { readonly folder: vscode.WorkspaceFolder; readonly path: RelPath };
@@ -132,12 +136,11 @@ export function registerCommands(args: {
     const shelf = store.folders.find((candidate) => candidate.folder.uri.toString() === folder.uri.toString());
     if (shelf === undefined || shelf.state.kind !== 'ok') return undefined;
     const entry = enclosingEntry({ entries: shelf.state.config.entries, path });
-    if (entry === undefined) return undefined;
+    const rules = visibilityRules(shelf);
+    if (entry === undefined || rules === undefined) return undefined;
 
-    const { hidden } = shelf.state.config;
-    const { isFiltered } = shelf;
     const { showHidden } = store;
-    if (!shownWithin({ path, ancestor: entry, isFiltered, hidden, showHidden })) {
+    if (!shownWithin({ path, ancestor: entry, rules, showHidden })) {
       return {
         kind: 'outOfView',
         warning: vscode.l10n.t(
@@ -147,9 +150,9 @@ export function registerCommands(args: {
         ),
       };
     }
-    const hiddenShown = classify({ path, isFiltered, hidden, showHidden }) === 'hiddenShown';
+    const look = lookOf(classify({ path, rules, showHidden })) ?? 'normal';
     const isDirectory = await isDirectoryOnDisk(fileUriOf(located));
-    return { kind: 'shown', node: { kind: isDirectory ? 'dir' : 'file', folder, entry, path, hiddenShown } };
+    return { kind: 'shown', node: { kind: isDirectory ? 'dir' : 'file', folder, entry, path, look } };
   };
 
   const addEntries = async (uri: unknown, uris: unknown): Promise<void> => {
@@ -205,6 +208,10 @@ export function registerCommands(args: {
       return target === undefined ? undefined : editPath(target, op);
     };
 
+  /** The project filter for the node's name: `**` + `/<name>`. */
+  const hideByName: PathOp = ({ text, path }) => addExclude({ text, pattern: namePattern(basename(path)) });
+  const stopHidingByName: PathOp = ({ text, path }) => removeExclude({ text, pattern: namePattern(basename(path)) });
+
   const pickColor = async (arg: unknown): Promise<UpdateResult | undefined> => {
     const target = nodeTarget(arg, view);
     if (target === undefined) return undefined;
@@ -235,6 +242,10 @@ export function registerCommands(args: {
     vscode.commands.registerCommand('fileShelf.hide', onNode(hidePath)),
     vscode.commands.registerCommand('fileShelf.unhide', onNode(unhidePath)),
     vscode.commands.registerCommand('fileShelf.removeEntry', onNode(removeEntry)),
+    vscode.commands.registerCommand('fileShelf.hideByName', onNode(hideByName)),
+    vscode.commands.registerCommand('fileShelf.stopHidingByName', onNode(stopHidingByName)),
+    vscode.commands.registerCommand('fileShelf.alwaysShow', onNode(showPath)),
+    vscode.commands.registerCommand('fileShelf.stopAlwaysShowing', onNode(unshowPath)),
     vscode.commands.registerCommand('fileShelf.setColor', pickColor),
     vscode.commands.registerCommand('fileShelf.showHidden', () => {
       store.showHidden = true;

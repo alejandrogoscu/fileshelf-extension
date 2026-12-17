@@ -31,12 +31,15 @@ suite('ShelfStore', () => {
     assert.strictEqual(stateOf(api).kind, 'absent');
   });
 
-  test('files.exclude and fileShelf.exclude from the settings are filters', () => {
+  test('files.exclude is an exclusion and fileShelf.exclude a filter, kept apart', () => {
     const shelf = api.store.folders[0];
     assert.ok(shelf);
+    assert.strictEqual(shelf.isExcluded(rel('pipeline/scratch.tmp')), true);
+    assert.strictEqual(shelf.isFiltered(rel('pipeline/scratch.tmp')), false);
     assert.strictEqual(shelf.isFiltered(rel('pipeline/__init__.py')), true);
-    assert.strictEqual(shelf.isFiltered(rel('pipeline/scratch.tmp')), true);
+    assert.strictEqual(shelf.isExcluded(rel('pipeline/__init__.py')), false);
     assert.strictEqual(shelf.isFiltered(rel('pipeline/cli.py')), false);
+    assert.strictEqual(shelf.isExcluded(rel('pipeline/cli.py')), false);
   });
 
   test('the shelf exclude of fileshelf.json is a filter too', async () => {

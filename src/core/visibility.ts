@@ -1,4 +1,4 @@
-import { Minimatch } from 'minimatch';
+import { escape, Minimatch } from 'minimatch';
 import type { ColorName } from './palette';
 import { parentOf, type RelPath } from './paths';
 
@@ -33,21 +33,33 @@ export function excludeSettingPatterns(setting: unknown): string[] {
   return setting.filter((item): item is string => typeof item === 'string');
 }
 
-export type Visibility = 'visible' | 'hiddenShown' | 'notShown';
+/** The glob that matches `name` exactly, in any folder: glob characters in it are escaped. */
+export function namePattern(name: string): string {
+  return `**/${escape(name)}`;
+}
+
+export type Visibility = 'visible' | 'filteredShown' | 'hiddenShown' | 'notShown';
+
+export type VisibilityRules = {
+  /** `files.exclude`: VS Code's own filter, never shown. */
+  readonly isExcluded: Matcher;
+  /** `fileShelf.exclude` and the project's `exclude`: shown dimmed with showHidden. */
+  readonly isFiltered: Matcher;
+  /** Exceptions to `isFiltered` (not to `isExcluded`). */
+  readonly shown: ReadonlySet<RelPath>;
+  readonly hidden: ReadonlySet<RelPath>;
+};
 
 /**
  * Applies to children only, never to first-level entries (the caller decides).
- * A filter wins over a manual hide: what a filter leaves out is not "hidden".
+ * Precedence: excluded by VS Code, then filtered by FileShelf (unless shown),
+ * then hidden by hand.
  */
-export function classify(args: {
-  path: RelPath;
-  isFiltered: Matcher;
-  hidden: ReadonlySet<RelPath>;
-  showHidden: boolean;
-}): Visibility {
-  const { path, isFiltered, hidden, showHidden } = args;
-  if (isFiltered(path)) return 'notShown';
-  if (hidden.has(path)) return showHidden ? 'hiddenShown' : 'notShown';
+export function classify(args: { path: RelPath; rules: VisibilityRules; showHidden: boolean }): Visibility {
+  const { path, rules, showHidden } = args;
+  if (rules.isExcluded(path)) return 'notShown';
+  if (rules.isFiltered(path) && !rules.shown.has(path)) return showHidden ? 'filteredShown' : 'notShown';
+  if (rules.hidden.has(path)) return showHidden ? 'hiddenShown' : 'notShown';
   return 'visible';
 }
 
@@ -71,8 +83,7 @@ export function effectiveColor(args: {
 export function shownWithin(args: {
   path: RelPath;
   ancestor: RelPath;
-  isFiltered: Matcher;
-  hidden: ReadonlySet<RelPath>;
+  rules: VisibilityRules;
   showHidden: boolean;
 }): boolean {
   const { ancestor, ...rest } = args;

@@ -17,5 +17,9 @@
   "cmd.setColor": "Color…",
   "cmd.showHidden": "Show Hidden Items",
   "cmd.hideHidden": "Hide Hidden Items",
-  "cmd.openConfig": "Open fileshelf.json"
+  "cmd.openConfig": "Open fileshelf.json",
+  "cmd.hideByName": "Hide All With This Name",
+  "cmd.stopHidingByName": "Stop Hiding All With This Name",
+  "cmd.alwaysShow": "Always Show",
+  "cmd.stopAlwaysShowing": "Stop Always Showing"
 }

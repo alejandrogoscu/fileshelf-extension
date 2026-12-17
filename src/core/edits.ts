@@ -21,7 +21,9 @@ import { enclosingEntry, isRelPath, isSameOrDescendant, rebase, type RelPath } f
 
 const FORMATTING: FormattingOptions = { tabSize: 2, insertSpaces: true, eol: '\n' };
 
-type ArrayProperty = 'entries' | 'hidden';
+/** Arrays of paths: renames rewrite them. */
+type PathArrayProperty = 'entries' | 'hidden' | 'shown';
+type ArrayProperty = PathArrayProperty | 'exclude';
 
 function edit(text: string, path: JSONPath, value: unknown, isArrayInsertion = false): string {
   return applyEdits(
@@ -140,24 +142,24 @@ function renameColorKey(args: { text: string; from: string; to: string }): strin
   return applyEdits(text, [{ offset: keyNode.offset, length: keyNode.length, content: JSON.stringify(to) }]);
 }
 
-function appendTo(args: { text: string; property: ArrayProperty; path: RelPath }): string {
-  const { text, property, path } = args;
-  if (readStrings(text, property).includes(path)) return text;
-  if (!hasProperty(text, property)) return edit(text, [property], [path]);
-  return edit(text, [property, -1], path, true);
+function appendTo(args: { text: string; property: ArrayProperty; value: string }): string {
+  const { text, property, value } = args;
+  if (readStrings(text, property).includes(value)) return text;
+  if (!hasProperty(text, property)) return edit(text, [property], [value]);
+  return edit(text, [property, -1], value, true);
 }
 
-function removeFrom(args: { text: string; property: ArrayProperty; path: RelPath }): string {
-  const { property, path } = args;
+function removeFrom(args: { text: string; property: ArrayProperty; value: string }): string {
+  const { property, value } = args;
   let text = args.text;
-  const indexes = readStrings(text, property).flatMap((item, index) => (item === path ? [index] : []));
+  const indexes = readStrings(text, property).flatMap((item, index) => (item === value ? [index] : []));
   // From the end, so earlier indexes stay valid.
   for (const index of indexes.reverse()) text = removeChild(text, [property], index);
   return text;
 }
 
 export function createConfigText(entry: RelPath): string {
-  const config = { version: 1, exclude: [], entries: [entry], hidden: [], colors: {} };
+  const config = { version: 1, exclude: [], entries: [entry], hidden: [], shown: [], colors: {} };
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
@@ -171,22 +173,41 @@ export function addEntry(args: { text: string; path: RelPath }): string {
   if (entries.includes(path) || enclosingEntry({ entries, path }) !== undefined) return args.text;
   let text = args.text;
   for (const inner of new Set(entries.filter((entry) => isSameOrDescendant({ path: entry, ancestor: path })))) {
-    text = removeFrom({ text, property: 'entries', path: inner });
+    text = removeFrom({ text, property: 'entries', value: inner });
   }
-  return appendTo({ text, property: 'entries', path });
+  return appendTo({ text, property: 'entries', value: path });
 }
 
 /** Leaves `hidden` and `colors` alone: they belong to the path, not to the entry. */
 export function removeEntry(args: { text: string; path: RelPath }): string {
-  return removeFrom({ ...args, property: 'entries' });
+  return removeFrom({ text: args.text, property: 'entries', value: args.path });
 }
 
 export function hidePath(args: { text: string; path: RelPath }): string {
-  return appendTo({ ...args, property: 'hidden' });
+  return appendTo({ text: args.text, property: 'hidden', value: args.path });
 }
 
 export function unhidePath(args: { text: string; path: RelPath }): string {
-  return removeFrom({ ...args, property: 'hidden' });
+  return removeFrom({ text: args.text, property: 'hidden', value: args.path });
+}
+
+/** Adds a glob to the project's `exclude`, once. */
+export function addExclude(args: { text: string; pattern: string }): string {
+  return appendTo({ text: args.text, property: 'exclude', value: args.pattern });
+}
+
+/** Removes exactly that glob from the project's `exclude`; other patterns stay. */
+export function removeExclude(args: { text: string; pattern: string }): string {
+  return removeFrom({ text: args.text, property: 'exclude', value: args.pattern });
+}
+
+/** Makes `path` show although a FileShelf filter matches it. */
+export function showPath(args: { text: string; path: RelPath }): string {
+  return appendTo({ text: args.text, property: 'shown', value: args.path });
+}
+
+export function unshowPath(args: { text: string; path: RelPath }): string {
+  return removeFrom({ text: args.text, property: 'shown', value: args.path });
 }
 
 /** `undefined` removes the color. */
@@ -202,7 +223,7 @@ function movedPath(args: { raw: string; from: RelPath; to: RelPath }): RelPath |
   return isRelPath(raw) ? rebase({ path: raw, from, to }) : undefined;
 }
 
-function renameInArray(args: { text: string; property: ArrayProperty; from: RelPath; to: RelPath }): string {
+function renameInArray(args: { text: string; property: PathArrayProperty; from: RelPath; to: RelPath }): string {
   const { property, from, to } = args;
   let text = args.text;
 
@@ -223,7 +244,7 @@ function renameInArray(args: { text: string; property: ArrayProperty; from: RelP
 }
 
 /**
- * Rewrites every path under `from` (entries, hidden and color keys) to live
+ * Rewrites every path under `from` (entries, hidden, shown and color keys) to live
  * under `to`. Paths that merely share a prefix (`backend2` vs `backend`) are
  * untouched. If the new path already existed, the renamed one replaces it:
  * the moved folder is the live one. Moving a path into itself (`to` under
@@ -235,6 +256,7 @@ export function renamePath(args: { text: string; from: RelPath; to: RelPath }): 
 
   let text = renameInArray({ text: args.text, property: 'entries', from, to });
   text = renameInArray({ text, property: 'hidden', from, to });
+  text = renameInArray({ text, property: 'shown', from, to });
 
   const moves = readColors(text).flatMap(([key, color]) => {
     const moved = movedPath({ raw: key, from, to });

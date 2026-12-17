@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import { basename, childOf, parentOf, type RelPath } from '../core/paths';
 import { entryLabels, sortChildren } from '../core/presentation';
-import { classify, type Visibility } from '../core/visibility';
-import { configUriOf, type FolderShelf, type ShelfStore } from './shelfStore';
+import { classify, namePattern, type Visibility } from '../core/visibility';
+import { configUriOf, visibilityRules, type FolderShelf, type ShelfStore } from './shelfStore';
 import { toShelfUri } from './shelfUri';
 
 type PathNode = Exclude<ShelfNode, { kind: 'invalid' }>;
@@ -10,10 +10,13 @@ type PathNode = Exclude<ShelfNode, { kind: 'invalid' }>;
 /** What an entry's path is on disk right now. */
 export type EntryTarget = 'folder' | 'file' | 'missing';
 
+/** How a child shows: plainly, or dimmed because it is hidden by hand or filtered by FileShelf. */
+export type Look = 'normal' | 'hidden' | 'filtered';
+
 export type ShelfNode =
   | { kind: 'entry'; folder: vscode.WorkspaceFolder; path: RelPath; target: EntryTarget }
-  | { kind: 'dir'; folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath; hiddenShown: boolean }
-  | { kind: 'file'; folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath; hiddenShown: boolean }
+  | { kind: 'dir'; folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath; look: Look }
+  | { kind: 'file'; folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath; look: Look }
   | { kind: 'invalid'; folder: vscode.WorkspaceFolder; reason: string };
 
 /** Which folders are expanded, by node id. Task 10 brings the persistent implementation. */
@@ -32,6 +35,24 @@ export function nodeId(node: ShelfNode): string {
       return `${folder}|${node.entry}|${node.path}`;
     default: {
       const exhaustive: never = node;
+      return exhaustive;
+    }
+  }
+}
+
+/** The look of a child that shows; `undefined` when it does not show. */
+export function lookOf(visibility: Visibility): Look | undefined {
+  switch (visibility) {
+    case 'visible':
+      return 'normal';
+    case 'hiddenShown':
+      return 'hidden';
+    case 'filteredShown':
+      return 'filtered';
+    case 'notShown':
+      return undefined;
+    default: {
+      const exhaustive: never = visibility;
       return exhaustive;
     }
   }
@@ -109,12 +130,12 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
       }
       case 'dir': {
         const item = this.folderItem({ id, label: basename(node.path), node });
-        item.contextValue = node.hiddenShown ? 'dir.hidden' : 'dir';
+        this.markChild(item, node);
         return item;
       }
       case 'file': {
         const item = this.fileItem({ id, label: basename(node.path), node });
-        item.contextValue = node.hiddenShown ? 'file.hidden' : 'file';
+        this.markChild(item, node);
         return item;
       }
       default: {
@@ -137,7 +158,7 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
       folder,
       entry,
       path: parent,
-      hiddenShown: this.visibilityOf({ folder, path: parent }) === 'hiddenShown',
+      look: lookOf(this.visibilityOf({ folder, path: parent })) ?? 'normal',
     };
     return this.delivered.get(nodeId(candidate)) ?? candidate;
   }
@@ -157,6 +178,33 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
 
   dispose(): void {
     this.changeEmitter.dispose();
+  }
+
+  /**
+   * `contextValue` (`dir`/`file`, then `.shown`, `.hidden`, `.filtered` or
+   * `.filtered.byName`), which picks the context menu, and the description of a dimmed child.
+   */
+  private markChild(item: vscode.TreeItem, node: Extract<ShelfNode, { kind: 'dir' | 'file' }>): void {
+    const config = this.shelfOf(node.folder)?.state;
+    const shown = config?.kind === 'ok' && config.config.shown.has(node.path);
+    const byName = config?.kind === 'ok' && config.config.exclude.includes(namePattern(basename(node.path)));
+    switch (node.look) {
+      case 'normal':
+        item.contextValue = shown ? `${node.kind}.shown` : node.kind;
+        return;
+      case 'hidden':
+        item.contextValue = `${node.kind}.hidden`;
+        item.description = vscode.l10n.t('hidden');
+        return;
+      case 'filtered':
+        item.contextValue = byName ? `${node.kind}.filtered.byName` : `${node.kind}.filtered`;
+        item.description = vscode.l10n.t('filtered');
+        return;
+      default: {
+        const exhaustive: never = node.look;
+        return exhaustive;
+      }
+    }
   }
 
   private folderItem(args: { id: string; label: string; node: PathNode }): vscode.TreeItem {
@@ -231,30 +279,28 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
       // A name that cannot form a RelPath (for example one containing `\`) is skipped.
       const path = childOf({ parent: node.path, name });
       if (path === undefined) return [];
-      const visibility = this.visibilityOf({ folder, path });
-      if (visibility === 'notShown') return [];
+      const look = lookOf(this.visibilityOf({ folder, path }));
+      if (look === undefined) return [];
       // A symbolic link to a folder counts as a folder: loading is lazy, so a loop never runs away.
       const isDir = (type & vscode.FileType.Directory) !== 0;
-      return [{ name, isDirectory: isDir, path, hiddenShown: visibility === 'hiddenShown' }];
+      return [{ name, isDirectory: isDir, path, look }];
     });
 
     return sortChildren(visible).map(
-      ({ isDirectory, path, hiddenShown }): ShelfNode =>
-        isDirectory
-          ? { kind: 'dir', folder, entry, path, hiddenShown }
-          : { kind: 'file', folder, entry, path, hiddenShown },
+      ({ isDirectory, path, look }): ShelfNode =>
+        isDirectory ? { kind: 'dir', folder, entry, path, look } : { kind: 'file', folder, entry, path, look },
     );
   }
 
+  private shelfOf(folder: vscode.WorkspaceFolder): FolderShelf | undefined {
+    return this.store.folders.find((candidate) => sameFolder(candidate.folder, folder));
+  }
+
   private visibilityOf(args: { folder: vscode.WorkspaceFolder; path: RelPath }): Visibility {
-    const shelf = this.store.folders.find((candidate) => sameFolder(candidate.folder, args.folder));
-    if (shelf === undefined || shelf.state.kind !== 'ok') return 'notShown';
-    return classify({
-      path: args.path,
-      isFiltered: shelf.isFiltered,
-      hidden: shelf.state.config.hidden,
-      showHidden: this.store.showHidden,
-    });
+    const shelf = this.shelfOf(args.folder);
+    const rules = shelf === undefined ? undefined : visibilityRules(shelf);
+    if (rules === undefined) return 'notShown';
+    return classify({ path: args.path, rules, showHidden: this.store.showHidden });
   }
 
   /** Replaces the remembered children of a parent with the ones just delivered. */

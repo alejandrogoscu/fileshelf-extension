@@ -8,6 +8,7 @@ import {
   fixtureFolder,
   fixtureUri,
   getApi,
+  labelOf,
   nodeAt,
   readConfigFile,
   stateOf,
@@ -71,6 +72,10 @@ suite('commands', () => {
       'fileShelf.showHidden',
       'fileShelf.hideHidden',
       'fileShelf.openConfig',
+      'fileShelf.hideByName',
+      'fileShelf.stopHidingByName',
+      'fileShelf.alwaysShow',
+      'fileShelf.stopAlwaysShowing',
     ];
     assert.deepStrictEqual(
       expected.filter((id) => !registered.has(id)),
@@ -180,6 +185,49 @@ suite('commands', () => {
     const shown = await vscode.commands.executeCommand('fileShelf.unhide', await nodeAt(api, 'pipeline', 'cli.py'));
     assert.deepStrictEqual(shown, { kind: 'written' });
     assert.deepStrictEqual([...configOf(api).hidden], []);
+  });
+
+  test('hideByName filters that name in the project, once', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const result = await vscode.commands.executeCommand('fileShelf.hideByName', await nodeAt(api, 'pipeline', 'cli.py'));
+    assert.deepStrictEqual(result, { kind: 'written' });
+    assert.deepStrictEqual(configOf(api).exclude, ['**/cli.py']);
+
+    const before = await readConfigFile();
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    const again = await vscode.commands.executeCommand('fileShelf.hideByName', await nodeAt(api, 'pipeline', 'cli.py'));
+    assert.deepStrictEqual(again, { kind: 'unchanged' });
+    assert.strictEqual(await readConfigFile(), before);
+  });
+
+  test('stopHidingByName removes only that name pattern', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], exclude: ['**/merge.py', '**/cli.py'] });
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    await vscode.commands.executeCommand('fileShelf.stopHidingByName', await nodeAt(api, 'pipeline', 'cli.py'));
+    assert.deepStrictEqual(configOf(api).exclude, ['**/merge.py']);
+  });
+
+  test('alwaysShow and stopAlwaysShowing a filtered file', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    await vscode.commands.executeCommand('fileShelf.alwaysShow', await nodeAt(api, 'pipeline', '__init__.py'));
+    assert.deepStrictEqual([...configOf(api).shown], ['pipeline/__init__.py']);
+
+    await vscode.commands.executeCommand('fileShelf.hideHidden');
+    const init = await nodeAt(api, 'pipeline', '__init__.py');
+    assert.strictEqual(api.tree.getTreeItem(init).contextValue, 'file.shown');
+
+    await vscode.commands.executeCommand('fileShelf.stopAlwaysShowing', init);
+    assert.deepStrictEqual([...configOf(api).shown], []);
+  });
+
+  test('hide still hides something that always shows', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], shown: ['pipeline/__init__.py'] });
+    await vscode.commands.executeCommand('fileShelf.hide', await nodeAt(api, 'pipeline', '__init__.py'));
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/__init__.py']);
+    const pipeline = await nodeAt(api, 'pipeline');
+    const names = (await api.tree.getChildren(pipeline)).map((node) => labelOf(api.tree.getTreeItem(node)));
+    assert.ok(!names.includes('__init__.py'));
   });
 
   test('removeEntry drops the entry and keeps its colors', async () => {

@@ -9,6 +9,8 @@ export type ShelfConfig = {
   readonly exclude: readonly string[];
   readonly entries: readonly RelPath[];
   readonly hidden: ReadonlySet<RelPath>;
+  /** Paths that show although a FileShelf filter matches them. */
+  readonly shown: ReadonlySet<RelPath>;
   readonly colors: ReadonlyMap<RelPath, ColorName>;
 };
 
@@ -25,6 +27,7 @@ const fileSchema = z.strictObject({
   exclude: z.array(z.string()).default([]),
   entries: z.array(relPathSchema).default([]),
   hidden: z.array(relPathSchema).default([]),
+  shown: z.array(relPathSchema).default([]),
   colors: z.record(relPathSchema, colorSchema).default({}),
 });
 
@@ -74,13 +77,14 @@ export function parseConfig(text: string | undefined): ConfigState {
     return invalid(where === '' ? issue.message : `${where}: ${issue.message}`);
   }
 
-  const { exclude, entries, hidden, colors } = result.data;
+  const { exclude, entries, hidden, shown, colors } = result.data;
   return {
     kind: 'ok',
     config: {
       exclude,
       entries: [...new Set(entries)],
       hidden: new Set(hidden),
+      shown: new Set(shown),
       colors: toColorMap(colors),
     },
   };

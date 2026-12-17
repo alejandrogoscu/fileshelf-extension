@@ -70,8 +70,50 @@ suite('ShelfTreeProvider', () => {
     assert.deepStrictEqual(labels(await children(pipeline)), ['staging', 'cli.py']);
 
     api.store.showHidden = true;
-    const raw = await child(pipeline, 'raw');
-    assert.strictEqual(api.tree.getTreeItem(raw).contextValue, 'dir.hidden');
+    const raw = api.tree.getTreeItem(await child(pipeline, 'raw'));
+    assert.strictEqual(raw.contextValue, 'dir.hidden');
+    assert.strictEqual(raw.description, 'hidden');
+  });
+
+  test('with showHidden, filtered items come back marked as filtered, files.exclude never', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    api.store.showHidden = true;
+    const pipeline = await child(undefined, 'pipeline');
+    const names = labels(await children(pipeline));
+    assert.ok(names.includes('__init__.py'), `__init__.py should show: ${names.join(', ')}`);
+    assert.ok(!names.includes('scratch.tmp'), 'files.exclude never shows');
+    const init = api.tree.getTreeItem(await child(pipeline, '__init__.py'));
+    assert.strictEqual(init.contextValue, 'file.filtered');
+    assert.strictEqual(init.description, 'filtered');
+  });
+
+  test('a filtered item whose name pattern is in the project exclude is marked byName', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], exclude: ['**/__init__.py'] });
+    api.store.showHidden = true;
+    const init = api.tree.getTreeItem(await child(await child(undefined, 'pipeline'), '__init__.py'));
+    assert.strictEqual(init.contextValue, 'file.filtered.byName');
+  });
+
+  test('a path in shown shows although filtered, plainly', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], shown: ['pipeline/__init__.py'] });
+    const init = api.tree.getTreeItem(await child(await child(undefined, 'pipeline'), '__init__.py'));
+    assert.strictEqual(init.contextValue, 'file.shown');
+    assert.strictEqual(init.description, undefined);
+  });
+
+  test('a path both shown and hidden counts as hidden', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline'],
+      shown: ['pipeline/__init__.py'],
+      hidden: ['pipeline/__init__.py'],
+    });
+    const pipeline = await child(undefined, 'pipeline');
+    assert.ok(!labels(await children(pipeline)).includes('__init__.py'));
+    api.store.showHidden = true;
+    const init = api.tree.getTreeItem(await child(pipeline, '__init__.py'));
+    assert.strictEqual(init.contextValue, 'file.hidden');
+    assert.strictEqual(init.description, 'hidden');
   });
 
   test('children are sorted naturally and case-insensitively', async () => {

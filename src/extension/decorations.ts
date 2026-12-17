@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { colorThemeId } from '../core/palette';
 import { classify, effectiveColor } from '../core/visibility';
-import type { ShelfStore } from './shelfStore';
+import { visibilityRules, type ShelfStore } from './shelfStore';
 import { relPathOf, SHELF_SCHEME, toFileUri } from './shelfUri';
 
 /**
@@ -28,14 +28,13 @@ export class ShelfDecorationProvider implements vscode.FileDecorationProvider, v
     const shelf = this.store.folders.find((candidate) => candidate.folder.uri.toString() === located.folder.uri.toString());
     if (shelf === undefined || shelf.state.kind !== 'ok') return undefined;
     const { config } = shelf.state;
+    const rules = visibilityRules(shelf);
+    if (rules === undefined) return undefined;
 
-    const visibility = classify({
-      path: located.path,
-      isFiltered: shelf.isFiltered,
-      hidden: config.hidden,
-      showHidden: this.store.showHidden,
-    });
-    if (visibility === 'hiddenShown') return decoration(new vscode.ThemeColor('disabledForeground'));
+    const visibility = classify({ path: located.path, rules, showHidden: this.store.showHidden });
+    if (visibility === 'hiddenShown' || visibility === 'filteredShown') {
+      return decoration(new vscode.ThemeColor('disabledForeground'));
+    }
 
     const color = effectiveColor({ path: located.path, colors: config.colors });
     return color === undefined ? undefined : decoration(new vscode.ThemeColor(colorThemeId(color)));

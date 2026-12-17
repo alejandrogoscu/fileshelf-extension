@@ -61,7 +61,14 @@ describe('parseConfig', () => {
     expect(config.exclude).toEqual([]);
     expect(config.entries).toEqual([]);
     expect(config.hidden.size).toBe(0);
+    expect(config.shown.size).toBe(0);
     expect(config.colors.size).toBe(0);
+  });
+
+  test('shown holds paths that always show', () => {
+    const config = expectOk(parseConfig('{ "version": 1, "shown": ["p/__init__.py"] }'));
+    expect(config.shown.has(rel('p/__init__.py'))).toBe(true);
+    expect(config.shown.size).toBe(1);
   });
 
   test('duplicate entries are kept once, in first-seen order', () => {
@@ -79,6 +86,8 @@ describe('parseConfig', () => {
     ['color outside the palette', '{ "version": 1, "colors": { "a": "magenta" } }'],
     ['color key that is not a path', '{ "version": 1, "colors": { "/a": "red" } }'],
     ['exclude not strings', '{ "version": 1, "exclude": [1] }'],
+    ['shown not strings', '{ "version": 1, "shown": [1] }'],
+    ['shown with an absolute path', '{ "version": 1, "shown": ["/abs"] }'],
     ['broken syntax', '{ "version": 1, '],
     ['empty text', ''],
     ['not an object', '[1]'],

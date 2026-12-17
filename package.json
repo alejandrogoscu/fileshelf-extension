@@ -176,6 +176,26 @@
         "command": "fileShelf.openConfig",
         "title": "%cmd.openConfig%",
         "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.hideByName",
+        "title": "%cmd.hideByName%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.stopHidingByName",
+        "title": "%cmd.stopHidingByName%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.alwaysShow",
+        "title": "%cmd.alwaysShow%",
+        "category": "FileShelf"
+      },
+      {
+        "command": "fileShelf.stopAlwaysShowing",
+        "title": "%cmd.stopAlwaysShowing%",
+        "category": "FileShelf"
       }
     ],
     "menus": {
@@ -207,6 +227,22 @@
         {
           "command": "fileShelf.hideHidden",
           "when": "false"
+        },
+        {
+          "command": "fileShelf.hideByName",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.stopHidingByName",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.alwaysShow",
+          "when": "false"
+        },
+        {
+          "command": "fileShelf.stopAlwaysShowing",
+          "when": "false"
         }
       ],
       "explorer/context": [
@@ -236,13 +272,33 @@
       "view/item/context": [
         {
           "command": "fileShelf.setColor",
-          "when": "view == fileShelf.shelf && viewItem =~ /^(entry|entry\\.file|dir)$/",
+          "when": "view == fileShelf.shelf && viewItem =~ /^(entry|entry\\.file|dir|dir\\.shown)$/",
           "group": "1_shelf@1"
         },
         {
           "command": "fileShelf.hide",
-          "when": "view == fileShelf.shelf && viewItem =~ /^(dir|file)$/",
+          "when": "view == fileShelf.shelf && viewItem =~ /^(dir|file)(\\.shown)?$/",
           "group": "1_shelf@2"
+        },
+        {
+          "command": "fileShelf.hideByName",
+          "when": "view == fileShelf.shelf && viewItem =~ /^(dir|file)(\\.shown)?$/",
+          "group": "1_shelf@3"
+        },
+        {
+          "command": "fileShelf.alwaysShow",
+          "when": "view == fileShelf.shelf && viewItem =~ /\\.filtered/",
+          "group": "1_shelf@2"
+        },
+        {
+          "command": "fileShelf.stopHidingByName",
+          "when": "view == fileShelf.shelf && viewItem =~ /\\.byName$/",
+          "group": "1_shelf@3"
+        },
+        {
+          "command": "fileShelf.stopAlwaysShowing",
+          "when": "view == fileShelf.shelf && viewItem =~ /\\.shown$/",
+          "group": "1_shelf@4"
         },
         {
           "command": "fileShelf.unhide",

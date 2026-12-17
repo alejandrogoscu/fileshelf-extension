@@ -54,6 +54,12 @@ suite('ShelfDecorationProvider', () => {
     assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/raw'))), 'disabledForeground');
   });
 
+  test('filtered items shown with showHidden are dimmed', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], colors: { pipeline: 'blue' } });
+    api.store.showHidden = true;
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/__init__.py'))), 'disabledForeground');
+  });
+
   test('a store change asks VS Code to refresh every decoration', async () => {
     let refreshed = false;
     const listener = api.decorations.onDidChangeFileDecorations(() => {

@@ -16,5 +16,7 @@
   "Blue": "Azul",
   "Purple": "Morado",
   "Pink": "Rosa",
-  "\"{0}\" is already inside \"{1}\" on the shelf, but it is filtered out or hidden there.": "\"{0}\" ya está dentro de \"{1}\" en la estantería, pero ahí lo quita un filtro o está oculto."
+  "\"{0}\" is already inside \"{1}\" on the shelf, but it is filtered out or hidden there.": "\"{0}\" ya está dentro de \"{1}\" en la estantería, pero ahí lo quita un filtro o está oculto.",
+  "hidden": "oculto",
+  "filtered": "filtrado"
 }

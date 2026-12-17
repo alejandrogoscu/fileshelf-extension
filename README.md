@@ -19,9 +19,17 @@ Right-click an item on the shelf:
 
 - **Color…** (folders, and files on the shelf): pick one of eight colors, or **No color**. Everything inside a folder inherits its color, unless a subfolder has a color of its own.
 - **Hide** (files and folders): hides the item from the shelf. Nothing is deleted.
+- **Hide All With This Name** (files and folders): hides every file or folder with that exact name in this project, such as every `__init__.py`. It adds the pattern `**/__init__.py` to the `exclude` list of the shelf file.
 - **Remove from FileShelf** (shelf entries): takes the folder or file off the shelf. Its colors and hidden items are kept, in case you add it again.
 
-To get a hidden item back, click the eye button in the view title (**Show Hidden Items**). Hidden items appear dimmed; right-click one and choose **Show Again**.
+To get a hidden item back, click the eye button in the view title (**Show Hidden Items**). Hidden items appear dimmed and marked *hidden*; right-click one and choose **Show Again**.
+
+The eye button also shows what your filters leave out, dimmed and marked *filtered*. Right-click a filtered item and choose:
+
+- **Always Show**: this item shows from now on, even though a filter matches it. Undo it with **Stop Always Showing**.
+- **Stop Hiding All With This Name**: removes the name pattern that **Hide All With This Name** added. Patterns you wrote by hand, and those in `fileShelf.exclude`, are left alone.
+
+Items left out by `files.exclude` never show on the shelf.
 
 Colors follow your theme, and they only show in the FileShelf view: the Explorer and the editor tabs look exactly as before.
 
@@ -51,6 +59,8 @@ Each workspace folder keeps its shelf in `.vscode/fileshelf.json`. FileShelf wri
     "src/app/pipeline/raw",
     "src/app/pipeline/sources/wikidata/fetch.py"
   ],
+  // Shown although a filter matches them.
+  "shown": ["src/app/pipeline/staging/__init__.py"],
   "colors": {
     "src/app/pipeline": "blue",
     "src/app/pipeline/staging": "green",

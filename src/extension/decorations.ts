@@ -31,9 +31,12 @@ export class ShelfDecorationProvider implements vscode.FileDecorationProvider, v
     const rules = visibilityRules(shelf);
     if (rules === undefined) return undefined;
 
-    const visibility = classify({ path: located.path, rules, showHidden: this.store.showHidden });
-    if (visibility === 'hiddenShown' || visibility === 'filteredShown') {
-      return decoration(new vscode.ThemeColor('disabledForeground'));
+    // First-level entries are never filtered or hidden, so they are never dimmed.
+    if (!config.entries.includes(located.path)) {
+      const visibility = classify({ path: located.path, rules, showHidden: this.store.showHidden });
+      if (visibility === 'hiddenShown' || visibility === 'filteredShown') {
+        return decoration(new vscode.ThemeColor('disabledForeground'));
+      }
     }
 
     const color = effectiveColor({ path: located.path, colors: config.colors });

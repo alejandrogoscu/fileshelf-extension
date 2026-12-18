@@ -60,6 +60,29 @@ suite('ShelfDecorationProvider', () => {
     assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/__init__.py'))), 'disabledForeground');
   });
 
+  test('first-level entries are never dimmed, even when a filter matches them', async () => {
+    // `**/__init__.py` is a FileShelf filter in the test instance's user settings.
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline/__init__.py', 'pipeline/raw/__init__.py'],
+      colors: { 'pipeline/raw/__init__.py': 'red' },
+    });
+    api.store.showHidden = true;
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/__init__.py'))), undefined);
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/raw/__init__.py'))), 'fileShelf.color.red');
+  });
+
+  test('a hidden first-level entry keeps its color with showHidden', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline'],
+      hidden: ['pipeline'],
+      colors: { pipeline: 'blue' },
+    });
+    api.store.showHidden = true;
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline'))), 'fileShelf.color.blue');
+  });
+
   test('a store change asks VS Code to refresh every decoration', async () => {
     let refreshed = false;
     const listener = api.decorations.onDidChangeFileDecorations(() => {

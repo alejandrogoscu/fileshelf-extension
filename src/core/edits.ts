@@ -9,6 +9,7 @@ import {
   type JSONPath,
   type Node,
 } from 'jsonc-parser';
+import type { ShelfConfig } from './config';
 import type { ColorName } from './palette';
 import { enclosingEntry, isRelPath, isSameOrDescendant, rebase, type RelPath } from './paths';
 
@@ -241,6 +242,21 @@ function renameInArray(args: { text: string; property: PathArrayProperty; from: 
   });
   for (const index of duplicates.reverse()) text = removeChild(text, [property], index);
   return text;
+}
+
+/**
+ * Does the shelf say anything (entry, hidden, shown, color) about `path` or below it?
+ * Lives next to `renamePath` so both always cover the same fields.
+ */
+export function mentionsPath(args: { config: ShelfConfig; path: RelPath }): boolean {
+  const { config, path } = args;
+  const under = (candidate: RelPath): boolean => isSameOrDescendant({ path: candidate, ancestor: path });
+  return (
+    config.entries.some(under) ||
+    [...config.hidden].some(under) ||
+    [...config.shown].some(under) ||
+    [...config.colors.keys()].some(under)
+  );
 }
 
 /**

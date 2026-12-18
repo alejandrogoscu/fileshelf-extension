@@ -5,6 +5,7 @@ import {
   addExclude,
   createConfigText,
   hidePath,
+  mentionsPath,
   removeEntry,
   removeExclude,
   renamePath,
@@ -428,5 +429,33 @@ describe('removals keep the file well-formed (jsonc-parser 3.3.1 corrupts inline
     const text = '{\n  "version": 1,\n  "colors": {\n    /* first */\n    "a": "red"\n  }\n}\n';
     const result = renamePath({ text, from: rel('a'), to: rel('z') });
     expect(result).toBe('{\n  "version": 1,\n  "colors": {\n    /* first */\n    "z": "red"\n  }\n}\n');
+  });
+});
+
+describe('mentionsPath', () => {
+  const EMPTY: ShelfConfig = { exclude: [], entries: [], hidden: new Set(), shown: new Set(), colors: new Map() };
+  const configs: [string, ShelfConfig][] = [
+    ['entries', { ...EMPTY, entries: [rel('app/entry')] }],
+    ['hidden', { ...EMPTY, hidden: new Set([rel('app/entry')]) }],
+    ['shown', { ...EMPTY, shown: new Set([rel('app/entry')]) }],
+    ['colors', { ...EMPTY, colors: new Map([[rel('app/entry'), 'blue' as const]]) }],
+  ];
+
+  describe.each(configs)('a path in %s', (_field, config) => {
+    test('is mentioned by the same path', () => {
+      expect(mentionsPath({ config, path: rel('app/entry') })).toBe(true);
+    });
+    test('is mentioned by an ancestor of it', () => {
+      expect(mentionsPath({ config, path: rel('app') })).toBe(true);
+    });
+    test('is not mentioned by a descendant, a sibling or a path that only shares a prefix', () => {
+      expect(mentionsPath({ config, path: rel('app/entry/deeper') })).toBe(false);
+      expect(mentionsPath({ config, path: rel('app/other') })).toBe(false);
+      expect(mentionsPath({ config, path: rel('app/ent') })).toBe(false);
+    });
+  });
+
+  test('an empty config mentions nothing', () => {
+    expect(mentionsPath({ config: EMPTY, path: rel('app') })).toBe(false);
   });
 });

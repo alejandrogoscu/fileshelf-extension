@@ -6,11 +6,18 @@ The Explorer shows everything: every `__init__.py`, every generated folder, ever
 
 FileShelf only changes what you see. Your files stay exactly where they are.
 
+<p align="center">
+  <img src="media/screenshots/overview-1.png" alt="The VS Code Explorer showing the whole project" width="49%">
+  <img src="media/screenshots/overview-2.png" alt="The FileShelf view: a few colored folders instead of the whole project" width="49%">
+</p>
+
 ## Getting started
 
 1. Open the **FileShelf** view in the Activity Bar.
 2. In the Explorer, right-click a folder or a file and choose **Add to FileShelf**. You can add as many as you like, from anywhere in the project.
 3. A folder appears on the shelf with its current content: files created, deleted or renamed on disk show up on their own. A file appears on its own, one click away from the editor, without the folder around it.
+![Right-click a folder or file in the Explorer and choose Add to FileShelf](media/screenshots/add-to-fileshelf.png)
+
 4. Adding a folder takes in the files and folders inside it that were already on the shelf: they now show only inside it, and removing the folder removes them too. Adding something that is already inside a folder on the shelf just reveals it there.
 
 ## Organizing the shelf
@@ -22,12 +29,16 @@ Right-click an item on the shelf:
 - **Hide All With This Name** (files and folders): hides every file or folder with that exact name in this project, such as every `__init__.py`. It adds the pattern `**/__init__.py` to the `exclude` list of the shelf file.
 - **Remove from FileShelf** (shelf entries): takes the folder or file off the shelf. Its colors and hidden items are kept, in case you add it again.
 
+![A shelf with colored folders and some items hidden](media/screenshots/colors-and-hide.png)
+
 To get a hidden item back, click the eye button in the view title (**Show Hidden Items**). Hidden items appear dimmed and marked *hidden*; right-click one and choose **Show Again**.
 
 The eye button also shows what your filters leave out, dimmed and marked *filtered*. Right-click a filtered item and choose:
 
 - **Always Show**: this item shows from now on, even though a filter matches it. Undo it with **Stop Always Showing**.
 - **Stop Hiding All With This Name**: removes the name pattern that **Hide All With This Name** added. Patterns you wrote by hand, and those in `fileShelf.exclude`, are left alone.
+
+![Show Hidden Items: hidden and filtered items appear dimmed](media/screenshots/show-hidden.png)
 
 Items left out by `files.exclude` never show on the shelf.
 

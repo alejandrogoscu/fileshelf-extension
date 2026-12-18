@@ -30,8 +30,8 @@ suite('ShelfDecorationProvider', () => {
     const merge = fixtureUri('pipeline/staging/merge.py');
 
     assert.strictEqual(await colorOf(merge), undefined, 'the color must not leak into the Explorer');
-    assert.strictEqual(await colorOf(toShelfUri(merge)), 'fileShelf.color.green');
-    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/cli.py'))), 'fileShelf.color.blue');
+    assert.strictEqual(await colorOf(toShelfUri(merge)), 'charts.green');
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/cli.py'))), 'charts.blue');
     assert.strictEqual(await colorOf(toShelfUri(fixtureUri('notas con espacios/año #1.md'))), undefined);
   });
 
@@ -39,7 +39,7 @@ suite('ShelfDecorationProvider', () => {
     await writeConfig(api, { version: 1, entries: ['notas con espacios'], colors: { 'notas con espacios': 'red' } });
     assert.strictEqual(
       await colorOf(toShelfUri(fixtureUri('notas con espacios/año #1.md'))),
-      'fileShelf.color.red',
+      'charts.red',
     );
   });
 
@@ -69,7 +69,7 @@ suite('ShelfDecorationProvider', () => {
     });
     api.store.showHidden = true;
     assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/__init__.py'))), undefined);
-    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/raw/__init__.py'))), 'fileShelf.color.red');
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/raw/__init__.py'))), 'charts.red');
   });
 
   test('a hidden first-level entry keeps its color with showHidden', async () => {
@@ -80,7 +80,7 @@ suite('ShelfDecorationProvider', () => {
       colors: { pipeline: 'blue' },
     });
     api.store.showHidden = true;
-    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline'))), 'fileShelf.color.blue');
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline'))), 'charts.blue');
   });
 
   test('a store change asks VS Code to refresh every decoration', async () => {

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "exclude": [
+  ],
+  "entries": [
+    "src"
+  ],
+  "hidden": [
+    "src/test"
+  ],
+  "shown": [],
+  "colors": {
+    "src": "purple",
+    "src/core": "green",
+    "src/extension": "yellow"
+  }
+}

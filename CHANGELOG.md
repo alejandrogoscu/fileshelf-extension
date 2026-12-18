@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Fix: colors did not show until the window was reloaded after installing the extension. They now use VS Code's built-in theme colors and work right away.
+
 ## 1.0.0
 
 First public release.

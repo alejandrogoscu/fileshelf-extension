@@ -186,7 +186,7 @@ export function registerCommands(args: {
         folder: located.folder,
         op: (text) => (text === undefined ? createConfigText(located.path) : addEntry({ text, path: located.path })),
       });
-      if (result.kind === 'refused') return;
+      if (result.kind === 'refused') break;
       toReveal = () => entryNode(located);
     }
     for (const message of warnings) void vscode.window.showWarningMessage(message);

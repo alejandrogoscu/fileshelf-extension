@@ -19,7 +19,7 @@ export type ShelfNode =
   | { kind: 'file'; folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath; look: Look }
   | { kind: 'invalid'; folder: vscode.WorkspaceFolder; reason: string };
 
-/** Which folders are expanded, by node id. Task 10 brings the persistent implementation. */
+/** Which folders are expanded, by node id. */
 export type ExpandedState = { has(id: string): boolean };
 
 /** Stable across sessions: derived from the folder, the entry and the path. */

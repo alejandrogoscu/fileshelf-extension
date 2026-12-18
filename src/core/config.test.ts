@@ -31,8 +31,8 @@ describe('palette', () => {
     expect(PALETTE).toEqual(['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink']);
   });
 
-  test('colorThemeId maps to a built-in theme color id', () => {
-    expect(colorThemeId('green')).toBe('charts.green');
+  test('colorThemeId prefixes the theme color id', () => {
+    expect(colorThemeId('green')).toBe('fileShelf.color.green');
   });
 });
 

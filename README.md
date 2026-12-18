@@ -22,7 +22,7 @@ FileShelf only changes what you see. Your files stay exactly where they are.
 
 ## Organizing the shelf
 
-Right-click an item on the shelf:
+Right-click an item on the shelf, or select several with Cmd/Ctrl+click or Shift+click and right-click one of them to act on all of them at once. With several items selected, the menu shows only what applies to every one of them.
 
 - **Color…** (folders, and files on the shelf): pick one of eight colors, or **No color**. Everything inside a folder inherits its color, unless a subfolder has a color of its own.
 - **Hide** (files and folders): hides the item from the shelf. Nothing is deleted.
@@ -42,7 +42,7 @@ The eye button also shows what your filters leave out, dimmed and marked *filter
 
 Items left out by `files.exclude` never show on the shelf.
 
-Colors follow your theme, and they only show in the FileShelf view: the Explorer and the editor tabs look exactly as before.
+Colors look the same in every theme, and they only show in the FileShelf view: the Explorer and the editor tabs look exactly as before.
 
 ## Settings
 

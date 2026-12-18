@@ -20,7 +20,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<FileSh
   let expanded: ExpandedState = { has: () => false };
   const tree = new ShelfTreeProvider({ store, expanded: { has: (id) => expanded.has(id) } });
   const decorations = new ShelfDecorationProvider(store);
-  const view = vscode.window.createTreeView('fileShelf.shelf', { treeDataProvider: tree, showCollapseAll: true });
+  const view = vscode.window.createTreeView('fileShelf.shelf', {
+    treeDataProvider: tree,
+    showCollapseAll: true,
+    canSelectMany: true,
+  });
   const persistentExpanded = new PersistentExpandedState({ memento: context.workspaceState, view });
   expanded = persistentExpanded;
 

@@ -31,6 +31,9 @@ export async function waitFor(condition: () => boolean, what: string, timeoutMs 
   }
 }
 
+/** The file watcher reports a write a few hundred ms late and refreshes the tree; lets that noise pass. */
+export const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400));
+
 export function stateOf(api: FileShelfApi): ConfigState {
   const shelf = api.store.folders[0];
   if (shelf === undefined) throw new Error('the store has no folder');

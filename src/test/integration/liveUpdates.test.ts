@@ -11,6 +11,7 @@ import {
   labelOf,
   nodeAt,
   readConfigFile,
+  settle,
   stateOf,
   waitFor,
   writeConfig,
@@ -55,9 +56,6 @@ suite('live updates', () => {
         change !== undefined &&
         (Array.isArray(change) ? change : [change]).some((changed) => nodeId(changed) === nodeId(node)),
     );
-
-  /** The file watcher reports a write a few hundred ms late; let that noise pass before listening. */
-  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400));
 
   const childLabels = async (node: ShelfNode): Promise<string[]> =>
     (await api.tree.getChildren(node)).map((child) => labelOf(api.tree.getTreeItem(child)));

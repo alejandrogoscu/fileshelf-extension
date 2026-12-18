@@ -11,7 +11,9 @@ import {
   labelOf,
   nodeAt,
   readConfigFile,
+  settle,
   stateOf,
+  waitFor,
   writeConfig,
 } from './helpers';
 
@@ -185,6 +187,83 @@ suite('commands', () => {
     const shown = await vscode.commands.executeCommand('fileShelf.unhide', await nodeAt(api, 'pipeline', 'cli.py'));
     assert.deepStrictEqual(shown, { kind: 'written' });
     assert.deepStrictEqual([...configOf(api).hidden], []);
+  });
+
+  test('hide with several selected items hides them all in a single write, keeping comments', async () => {
+    await writeConfig(api, '{\n  // my notes\n  "version": 1,\n  "entries": ["pipeline"]\n}\n');
+    const cli = await nodeAt(api, 'pipeline', 'cli.py');
+    const merge = await nodeAt(api, 'pipeline', 'staging', 'merge.py');
+    const raw = await nodeAt(api, 'pipeline', 'raw');
+
+    let writes = 0;
+    const { update } = api.store;
+    api.store.update = (args) => {
+      writes += 1;
+      return update.call(api.store, args);
+    };
+    try {
+      const result = await vscode.commands.executeCommand('fileShelf.hide', cli, [cli, merge, raw]);
+      assert.deepStrictEqual(result, { kind: 'written' });
+    } finally {
+      api.store.update = update;
+    }
+
+    assert.strictEqual(writes, 1);
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/cli.py', 'pipeline/staging/merge.py', 'pipeline/raw']);
+    assert.match(await readConfigFile(), /\/\/ my notes/);
+  });
+
+  test('unhide with several selected items shows them all again', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline'],
+      hidden: ['pipeline/cli.py', 'pipeline/raw', 'pipeline/staging'],
+    });
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    const cli = await nodeAt(api, 'pipeline', 'cli.py');
+    const raw = await nodeAt(api, 'pipeline', 'raw');
+    await vscode.commands.executeCommand('fileShelf.unhide', raw, [cli, raw]);
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/staging']);
+  });
+
+  test('without a list of selected items only the clicked one counts', async () => {
+    // VS Code passes no list when the click falls outside the selection.
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    await vscode.commands.executeCommand('fileShelf.hide', await nodeAt(api, 'pipeline', 'cli.py'), undefined);
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/cli.py']);
+  });
+
+  test('repeated and invalid items in the selection are ignored', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const cli = await nodeAt(api, 'pipeline', 'cli.py');
+    const raw = await nodeAt(api, 'pipeline', 'raw');
+    await vscode.commands.executeCommand('fileShelf.hide', cli, [cli, { kind: 'file', path: '../x' }, raw, cli]);
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/cli.py', 'pipeline/raw']);
+  });
+
+  test('setColor asks once and colors every selected item', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], colors: { 'pipeline/raw': 'blue' } });
+    const raw = await nodeAt(api, 'pipeline', 'raw');
+    const staging = await nodeAt(api, 'pipeline', 'staging');
+    await answerQuickPick(
+      vscode.commands.executeCommand('fileShelf.setColor', raw, [raw, staging]),
+      'workbench.action.acceptSelectedQuickOpenItem',
+    );
+    assert.deepStrictEqual(Object.fromEntries(configOf(api).colors), {
+      'pipeline/raw': 'red',
+      'pipeline/staging': 'red',
+    });
+  });
+
+  test('several items can be selected in the view, and a command without arguments acts on all of them', async () => {
+    // File entries: "select all" would also take the children of an expanded folder.
+    await writeConfig(api, { version: 1, entries: ['pipeline/cli.py', 'notas con espacios/año #1.md'] });
+    await settle(); // A late refresh would drop the selection.
+    await api.view.reveal(await nodeAt(api, 'cli.py'), { select: true, focus: true });
+    await vscode.commands.executeCommand('list.selectAll');
+    await waitFor(() => api.view.selection.length === 2, 'both entries to be selected');
+    await vscode.commands.executeCommand('fileShelf.removeEntry');
+    assert.deepStrictEqual(configOf(api).entries, []);
   });
 
   test('hideByName filters that name in the project, once', async () => {

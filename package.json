@@ -2,7 +2,7 @@
   "name": "fileshelf",
   "displayName": "FileShelf",
   "description": "A virtual, filtered and colored view of the folders you pick, without touching your files.",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher": "goscudev",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -254,7 +254,94 @@
           "group": "9_remove@1"
         }
       ]
-    }
+    },
+    "configurationDefaults": {
+      "workbench.colorCustomizations": {
+        "[FileShelf]": {}
+      }
+    },
+    "colors": [
+      {
+        "id": "fileShelf.color.red",
+        "description": "%color.red%",
+        "defaults": {
+          "dark": "#F14C4C",
+          "light": "#C62828",
+          "highContrast": "#F14C4C",
+          "highContrastLight": "#C62828"
+        }
+      },
+      {
+        "id": "fileShelf.color.orange",
+        "description": "%color.orange%",
+        "defaults": {
+          "dark": "#F0883E",
+          "light": "#C75C0B",
+          "highContrast": "#F0883E",
+          "highContrastLight": "#C75C0B"
+        }
+      },
+      {
+        "id": "fileShelf.color.yellow",
+        "description": "%color.yellow%",
+        "defaults": {
+          "dark": "#E3C334",
+          "light": "#A68600",
+          "highContrast": "#E3C334",
+          "highContrastLight": "#A68600"
+        }
+      },
+      {
+        "id": "fileShelf.color.green",
+        "description": "%color.green%",
+        "defaults": {
+          "dark": "#3FB950",
+          "light": "#1E7E34",
+          "highContrast": "#3FB950",
+          "highContrastLight": "#1E7E34"
+        }
+      },
+      {
+        "id": "fileShelf.color.cyan",
+        "description": "%color.cyan%",
+        "defaults": {
+          "dark": "#2BC4D9",
+          "light": "#0A7E8C",
+          "highContrast": "#2BC4D9",
+          "highContrastLight": "#0A7E8C"
+        }
+      },
+      {
+        "id": "fileShelf.color.blue",
+        "description": "%color.blue%",
+        "defaults": {
+          "dark": "#4C8DF6",
+          "light": "#1B5FC4",
+          "highContrast": "#4C8DF6",
+          "highContrastLight": "#1B5FC4"
+        }
+      },
+      {
+        "id": "fileShelf.color.purple",
+        "description": "%color.purple%",
+        "defaults": {
+          "dark": "#A371F7",
+          "light": "#6F42C1",
+          "highContrast": "#A371F7",
+          "highContrastLight": "#6F42C1"
+        }
+      },
+      {
+        "id": "fileShelf.color.pink",
+        "description": "%color.pink%",
+        "defaults": {
+          "dark": "#F062B0",
+          "light": "#C2185B",
+          "highContrast": "#F062B0",
+          "highContrastLight": "#C2185B"
+        }
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Select several items on the shelf (Cmd/Ctrl+click or Shift+click) and hide, show, color or remove them all at once from the context menu.
+
+## 1.0.2
+
+- Colors are now exactly the ones their names say, in any theme. Before, some followed your theme and looked different (for example, yellow could show as cyan). They show right after installing, without reloading the window.
+
 ## 1.0.1
 
 - Fix: colors did not show until the window was reloaded after installing the extension. They now use VS Code's built-in theme colors and work right away.

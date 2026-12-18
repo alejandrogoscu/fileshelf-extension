@@ -39,11 +39,20 @@ const nodeArgSchema = z.object({
 const sameUri = (a: vscode.Uri, b: vscode.Uri): boolean => a.toString() === b.toString();
 
 /**
- * The node a shelf command acts on: its argument, or the selection when run
- * from a key binding. Only nodes of a current workspace folder count.
+ * The nodes a shelf command acts on. VS Code passes the clicked node and, only
+ * when it is part of a multiple selection, the selected ones; run from a key
+ * binding it passes nothing, and the whole selection counts.
  */
-function nodeTarget(arg: unknown, view: vscode.TreeView<ShelfNode>): Located | undefined {
-  const parsed = nodeArgSchema.safeParse(arg ?? view.selection[0]);
+function nodeTargets(args: { node: unknown; selected: unknown; view: vscode.TreeView<ShelfNode> }): Located[] {
+  const { node, selected, view } = args;
+  const many = z.array(z.unknown()).min(1).safeParse(selected);
+  const nodes: readonly unknown[] = many.success ? many.data : node == null ? view.selection : [node];
+  return nodes.flatMap((candidate) => locatedNode(candidate) ?? []);
+}
+
+/** Only nodes of a current workspace folder count. */
+function locatedNode(node: unknown): Located | undefined {
+  const parsed = nodeArgSchema.safeParse(node);
   if (!parsed.success) return undefined;
   const { folder: claimed, path } = parsed.data;
   const folder = vscode.workspace.getWorkspaceFolder(claimed.uri);
@@ -193,33 +202,50 @@ export function registerCommands(args: {
     if (toReveal !== undefined) await reveal(toReveal());
   };
 
-  /** Applies an operation of edits.ts to the node's path. */
-  const editPath = (target: Located, op: PathOp): Promise<UpdateResult> =>
-    store.update({
-      folder: target.folder,
-      // Deleted since the node was shown: nothing to change.
-      op: (text) => (text === undefined ? undefined : op({ text, path: target.path })),
-    });
+  /**
+   * Applies an operation of edits.ts to every path, with a single write per
+   * workspace folder. `refused` if any folder refused; `undefined` without targets.
+   */
+  const editPaths = async (targets: readonly Located[], op: PathOp): Promise<UpdateResult | undefined> => {
+    const byFolder = new Map<string, { folder: vscode.WorkspaceFolder; paths: RelPath[] }>();
+    for (const { folder, path } of targets) {
+      const key = folder.uri.toString();
+      const group = byFolder.get(key) ?? { folder, paths: [] };
+      group.paths.push(path);
+      byFolder.set(key, group);
+    }
 
-  const onNode =
+    const results: UpdateResult[] = [];
+    for (const { folder, paths } of byFolder.values()) {
+      const result = await store.update({
+        folder,
+        // No text: deleted since the nodes were shown, nothing to change.
+        op: (text) => (text === undefined ? undefined : paths.reduce((current, path) => op({ text: current, path }), text)),
+      });
+      results.push(result);
+    }
+    return (
+      results.find(({ kind }) => kind === 'refused') ?? results.find(({ kind }) => kind === 'written') ?? results[0]
+    );
+  };
+
+  const onNodes =
     (op: PathOp) =>
-    async (arg: unknown): Promise<UpdateResult | undefined> => {
-      const target = nodeTarget(arg, view);
-      return target === undefined ? undefined : editPath(target, op);
-    };
+    (node: unknown, selected: unknown): Promise<UpdateResult | undefined> =>
+      editPaths(nodeTargets({ node, selected, view }), op);
 
   /** The project filter for the node's name: `**` + `/<name>`. */
   const hideByName: PathOp = ({ text, path }) => addExclude({ text, pattern: namePattern(basename(path)) });
   const stopHidingByName: PathOp = ({ text, path }) => removeExclude({ text, pattern: namePattern(basename(path)) });
 
-  const pickColor = async (arg: unknown): Promise<UpdateResult | undefined> => {
-    const target = nodeTarget(arg, view);
-    if (target === undefined) return undefined;
+  const pickColor = async (node: unknown, selected: unknown): Promise<UpdateResult | undefined> => {
+    const targets = nodeTargets({ node, selected, view });
+    if (targets.length === 0) return undefined;
     const picked = await vscode.window.showQuickPick(colorPicks(), {
       placeHolder: vscode.l10n.t('Pick a color'),
     });
     if (picked === undefined) return undefined;
-    return editPath(target, (args) => setColor({ ...args, color: picked.color }));
+    return editPaths(targets, (args) => setColor({ ...args, color: picked.color }));
   };
 
   const openConfig = async (): Promise<void> => {
@@ -239,13 +265,13 @@ export function registerCommands(args: {
   return [
     store.onDidChange(syncShowHiddenContext),
     vscode.commands.registerCommand('fileShelf.addEntry', addEntries),
-    vscode.commands.registerCommand('fileShelf.hide', onNode(hidePath)),
-    vscode.commands.registerCommand('fileShelf.unhide', onNode(unhidePath)),
-    vscode.commands.registerCommand('fileShelf.removeEntry', onNode(removeEntry)),
-    vscode.commands.registerCommand('fileShelf.hideByName', onNode(hideByName)),
-    vscode.commands.registerCommand('fileShelf.stopHidingByName', onNode(stopHidingByName)),
-    vscode.commands.registerCommand('fileShelf.alwaysShow', onNode(showPath)),
-    vscode.commands.registerCommand('fileShelf.stopAlwaysShowing', onNode(unshowPath)),
+    vscode.commands.registerCommand('fileShelf.hide', onNodes(hidePath)),
+    vscode.commands.registerCommand('fileShelf.unhide', onNodes(unhidePath)),
+    vscode.commands.registerCommand('fileShelf.removeEntry', onNodes(removeEntry)),
+    vscode.commands.registerCommand('fileShelf.hideByName', onNodes(hideByName)),
+    vscode.commands.registerCommand('fileShelf.stopHidingByName', onNodes(stopHidingByName)),
+    vscode.commands.registerCommand('fileShelf.alwaysShow', onNodes(showPath)),
+    vscode.commands.registerCommand('fileShelf.stopAlwaysShowing', onNodes(unshowPath)),
     vscode.commands.registerCommand('fileShelf.setColor', pickColor),
     vscode.commands.registerCommand('fileShelf.showHidden', () => {
       store.showHidden = true;

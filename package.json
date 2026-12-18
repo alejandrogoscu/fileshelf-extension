@@ -2,7 +2,7 @@
   "name": "fileshelf",
   "displayName": "FileShelf",
   "description": "A virtual, filtered and colored view of the folders you pick, without touching your files.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "goscudev",
   "license": "MIT",
   "icon": "media/icon.png",

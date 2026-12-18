@@ -8,7 +8,7 @@ First version.
 - Hide files and folders from the shelf, and show them again (**Show Hidden Items**, **Show Again**).
 - **Hide All With This Name** filters a name in the whole project. **Show Hidden Items** also shows filtered items, and **Always Show** keeps one visible despite the filter.
 - Color folder names (and files on the shelf) with eight theme-aware colors, inherited by everything inside a folder. Colors never show outside FileShelf.
-- `fileShelf.exclude` setting to never show some files in any project; `files.exclude` is respected too.
+- `fileShelf.exclude` setting to hide some files in every project (they show dimmed with **Show Hidden Items**, and **Always Show** keeps one visible). `files.exclude` is respected too: what it leaves out never shows.
 - The shelf lives in `.vscode/fileshelf.json`, which you can edit by hand: comments and formatting are kept.
 - Renames made in VS Code keep their colors and hidden items. Folders that are open stay open after a reload.
 - Multi-root workspaces: one shelf per folder.

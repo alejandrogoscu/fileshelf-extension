@@ -1,7 +1,7 @@
 {
   "view.shelf": "Estantería",
   "view.welcome": "Aún no hay carpetas ni archivos en la estantería.\nHaz clic derecho sobre un archivo o una carpeta en el explorador y elige «Añadir a FileShelf».",
-  "config.exclude": "Patrones glob, relativos a la carpeta del espacio de trabajo, de archivos y carpetas que FileShelf no muestra nunca. Se aplica a todos los proyectos.",
+  "config.exclude": "Patrones glob, relativos a la carpeta del espacio de trabajo, de archivos y carpetas que FileShelf oculta. Se ven atenuados con Mostrar ocultos, y Mostrar siempre deja uno visible. Se aplica a todos los proyectos.",
   "color.red": "FileShelf: Rojo",
   "color.orange": "FileShelf: Naranja",
   "color.yellow": "FileShelf: Amarillo",

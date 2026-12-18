@@ -37,7 +37,7 @@ Colors follow your theme, and they only show in the FileShelf view: the Explorer
 
 | Setting | Description |
 |---|---|
-| `fileShelf.exclude` | Glob patterns, relative to the workspace folder, for files and folders that FileShelf never shows. Set it in your user settings to apply it to every project. |
+| `fileShelf.exclude` | Glob patterns, relative to the workspace folder, for files and folders that FileShelf hides. They show dimmed with **Show Hidden Items**, and **Always Show** keeps one visible. Set it in your user settings to apply it to every project. |
 
 FileShelf also respects `files.exclude`.
 
@@ -52,7 +52,7 @@ Each workspace folder keeps its shelf in `.vscode/fileshelf.json`. FileShelf wri
 ```jsonc
 {
   "version": 1,
-  // Never shown on this project's shelf (on top of fileShelf.exclude).
+  // Hidden on this project's shelf (on top of fileShelf.exclude); Show Hidden Items shows them dimmed.
   "exclude": ["**/*.test.py"],
   "entries": ["src/app/pipeline", "src/app/settings.py"],
   "hidden": [
@@ -79,7 +79,7 @@ Whether to commit `.vscode/fileshelf.json` is up to you: commit it to share the 
 ## What FileShelf does not do
 
 - **It never touches your files.** It does not create, rename, move or delete anything. The only file it writes is `.vscode/fileshelf.json`.
-- **It follows renames made in VS Code** (Explorer, F2, refactorings), keeping colors and hidden items. Renames made elsewhere, such as in a terminal or by `git checkout`, are not detected: an entry whose folder or file is gone shows as "not found". Remove it and add it again, or fix the path in `fileshelf.json`.
+- **It follows renames made in VS Code** (Explorer, F2, refactorings), keeping colors and hidden items. Renames made elsewhere, such as in a terminal or by `git checkout`, are not detected: an entry whose folder or file is gone shows as "not found". Remove it and add it again, or fix the path in `fileshelf.json`. Moves between the folders of a multi-root workspace are not followed either: the entry shows as "not found".
 - **It does not change the Explorer.** Colors and hidden items exist only in the FileShelf view.
 
 ## Languages

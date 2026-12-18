@@ -1,7 +1,7 @@
 {
   "view.shelf": "Shelf",
   "view.welcome": "No folders or files on the shelf yet.\nRight-click a file or folder in the Explorer and choose \"Add to FileShelf\".",
-  "config.exclude": "Glob patterns, relative to the workspace folder, for files and folders that FileShelf never shows. Applies to every project.",
+  "config.exclude": "Glob patterns, relative to the workspace folder, for files and folders that FileShelf hides. They show dimmed with Show Hidden Items, and Always Show keeps one visible. Applies to every project.",
   "color.red": "FileShelf: Red",
   "color.orange": "FileShelf: Orange",
   "color.yellow": "FileShelf: Yellow",

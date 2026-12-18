@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.0.1
+## 0.1.0
 
-First version.
+First public release.
 
 - A **FileShelf** view in the Activity Bar showing the folders and files you add from the Explorer (**Add to FileShelf**). Folders show their live content; files open with one click. Adding a folder takes in the shelf items inside it, so nothing shows twice.
 - Hide files and folders from the shelf, and show them again (**Show Hidden Items**, **Show Again**).

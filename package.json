@@ -2,9 +2,34 @@
   "name": "fileshelf",
   "displayName": "FileShelf",
   "description": "A virtual, filtered and colored view of the folders you pick, without touching your files.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "goscudev",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1e293b",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alejandrogoscu/fileshelf-extension.git"
+  },
+  "bugs": {
+    "url": "https://github.com/alejandrogoscu/fileshelf-extension/issues"
+  },
+  "homepage": "https://github.com/alejandrogoscu/fileshelf-extension#readme",
+  "keywords": [
+    "explorer",
+    "folders",
+    "files",
+    "filter",
+    "hide",
+    "color",
+    "organize",
+    "favorites",
+    "shelf",
+    "workspace"
+  ],
   "engines": {
     "vscode": "^1.100.0"
   },

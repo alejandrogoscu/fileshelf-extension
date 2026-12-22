@@ -10,8 +10,11 @@ type PathNode = Exclude<ShelfNode, { kind: 'invalid' }>;
 /** What an entry's path is on disk right now. */
 export type EntryTarget = 'folder' | 'file' | 'missing';
 
-/** How a child shows: plainly, or dimmed because it is hidden by hand or filtered by FileShelf. */
-export type Look = 'normal' | 'hidden' | 'filtered';
+/**
+ * How a child shows: plainly, or dimmed because it is hidden by hand or filtered
+ * by FileShelf, itself or (`inside…`) a folder that contains it.
+ */
+export type Look = 'normal' | 'hidden' | 'filtered' | 'insideHidden' | 'insideFiltered';
 
 export type ShelfNode =
   | { kind: 'entry'; folder: vscode.WorkspaceFolder; path: RelPath; target: EntryTarget }
@@ -49,6 +52,9 @@ export function lookOf(visibility: Visibility): Look | undefined {
       return 'hidden';
     case 'filteredShown':
       return 'filtered';
+    case 'insideHidden':
+    case 'insideFiltered':
+      return visibility;
     case 'notShown':
       return undefined;
     default: {
@@ -158,7 +164,7 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
       folder,
       entry,
       path: parent,
-      look: lookOf(this.visibilityOf({ folder, path: parent })) ?? 'normal',
+      look: lookOf(this.visibilityOf({ folder, entry, path: parent })) ?? 'normal',
     };
     return this.delivered.get(nodeId(candidate)) ?? candidate;
   }
@@ -183,6 +189,7 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
   /**
    * `contextValue` (`dir`/`file`, then `.shown`, `.hidden`, `.filtered` or
    * `.filtered.byName`), which picks the context menu, and the description of a dimmed child.
+   * What is inside a hidden or filtered folder gets its menu, but only the folder says why.
    */
   private markChild(item: vscode.TreeItem, node: Extract<ShelfNode, { kind: 'dir' | 'file' }>): void {
     const config = this.shelfOf(node.folder)?.state;
@@ -196,9 +203,15 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
         item.contextValue = `${node.kind}.hidden`;
         item.description = vscode.l10n.t('hidden');
         return;
+      case 'insideHidden':
+        item.contextValue = `${node.kind}.hidden`;
+        return;
       case 'filtered':
         item.contextValue = byName ? `${node.kind}.filtered.byName` : `${node.kind}.filtered`;
         item.description = vscode.l10n.t('filtered');
+        return;
+      case 'insideFiltered':
+        item.contextValue = `${node.kind}.filtered`;
         return;
       default: {
         const exhaustive: never = node.look;
@@ -279,7 +292,7 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
       // A name that cannot form a RelPath (for example one containing `\`) is skipped.
       const path = childOf({ parent: node.path, name });
       if (path === undefined) return [];
-      const look = lookOf(this.visibilityOf({ folder, path }));
+      const look = lookOf(this.visibilityOf({ folder, entry, path }));
       if (look === undefined) return [];
       // A symbolic link to a folder counts as a folder: loading is lazy, so a loop never runs away.
       const isDir = (type & vscode.FileType.Directory) !== 0;
@@ -296,11 +309,11 @@ export class ShelfTreeProvider implements vscode.TreeDataProvider<ShelfNode>, vs
     return this.store.folders.find((candidate) => sameFolder(candidate.folder, folder));
   }
 
-  private visibilityOf(args: { folder: vscode.WorkspaceFolder; path: RelPath }): Visibility {
+  private visibilityOf(args: { folder: vscode.WorkspaceFolder; entry: RelPath; path: RelPath }): Visibility {
     const shelf = this.shelfOf(args.folder);
     const rules = shelf === undefined ? undefined : visibilityRules(shelf);
     if (rules === undefined) return 'notShown';
-    return classify({ path: args.path, rules, showHidden: this.store.showHidden });
+    return classify({ path: args.path, entry: args.entry, rules, showHidden: this.store.showHidden });
   }
 
   /** Replaces the remembered children of a parent with the ones just delivered. */

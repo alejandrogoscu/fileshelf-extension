@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { colorThemeId } from '../core/palette';
+import { nearestEntry } from '../core/paths';
 import { classify, effectiveColor } from '../core/visibility';
 import { visibilityRules, type ShelfStore } from './shelfStore';
+import { lookOf } from './shelfTree';
 import { relPathOf, SHELF_SCHEME, toFileUri } from './shelfUri';
 
 /**
@@ -31,12 +33,11 @@ export class ShelfDecorationProvider implements vscode.FileDecorationProvider, v
     const rules = visibilityRules(shelf);
     if (rules === undefined) return undefined;
 
-    // First-level entries are never filtered or hidden, so they are never dimmed.
-    if (!config.entries.includes(located.path)) {
-      const visibility = classify({ path: located.path, rules, showHidden: this.store.showHidden });
-      if (visibility === 'hiddenShown' || visibility === 'filteredShown') {
-        return decoration(new vscode.ThemeColor('disabledForeground'));
-      }
+    // A decoration belongs to the URI: when entries are nested, the nearest one decides.
+    const entry = nearestEntry({ entries: config.entries, path: located.path });
+    if (entry !== undefined) {
+      const look = lookOf(classify({ path: located.path, entry, rules, showHidden: this.store.showHidden }));
+      if (look !== undefined && look !== 'normal') return decoration(new vscode.ThemeColor('disabledForeground'));
     }
 
     const color = effectiveColor({ path: located.path, colors: config.colors });

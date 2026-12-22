@@ -8,33 +8,37 @@ import {
   removeEntry,
   removeExclude,
   setColor,
-  showPath,
-  unhidePath,
+  showWithin,
+  unhideWithin,
   unshowPath,
 } from '../core/edits';
 import { colorThemeId, PALETTE, type ColorName } from '../core/palette';
-import { basename, enclosingEntry, isRelPath, type RelPath } from '../core/paths';
-import { classify, namePattern, shownWithin } from '../core/visibility';
+import { basename, enclosingEntry, isRelPath, isSameOrDescendant, type RelPath } from '../core/paths';
+import { classify, namePattern } from '../core/visibility';
 import { colorLabel } from './colorLabels';
-import { visibilityRules, type ShelfStore, type UpdateResult } from './shelfStore';
+import { visibilityRules, type FolderShelf, type ShelfStore, type UpdateResult } from './shelfStore';
 import { fileUriOf, lookOf, type ShelfNode, type ShelfTreeProvider } from './shelfTree';
 import { relPathOf } from './shelfUri';
 
 type Located = { readonly folder: vscode.WorkspaceFolder; readonly path: RelPath };
 
-/** An operation of edits.ts. A refused update simply ends the command: the store has already told the user why. */
-type PathOp = (args: { text: string; path: RelPath }) => string;
+/** A node of the shelf: `entry` is the first-level entry it shows under, or its own path if it is one. */
+type NodeTarget = Located & { readonly entry: RelPath };
+
+/** What a command does to the text of fileshelf.json for one node. A refused update simply ends it: the store has told the user why. */
+type NodeOp = (args: NodeTarget & { readonly text: string }) => string;
 
 // `z.instanceof` rejects `Uri`: its constructor is not public in the typings.
 const uriSchema = z.custom<vscode.Uri>((value) => value instanceof vscode.Uri);
 const urisSchema = z.array(uriSchema).min(1);
 
+const relPathSchema = z.custom<RelPath>((value) => typeof value === 'string' && isRelPath(value));
+const locatedShape = { folder: z.object({ uri: uriSchema }), path: relPathSchema };
 /** What a command run from the shelf needs of the node it gets (VS Code passes the node itself). */
-const nodeArgSchema = z.object({
-  kind: z.enum(['entry', 'dir', 'file']),
-  folder: z.object({ uri: uriSchema }),
-  path: z.custom<RelPath>((value) => typeof value === 'string' && isRelPath(value)),
-});
+const nodeArgSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('entry'), ...locatedShape }),
+  z.object({ kind: z.enum(['dir', 'file']), ...locatedShape, entry: relPathSchema }),
+]);
 
 const sameUri = (a: vscode.Uri, b: vscode.Uri): boolean => a.toString() === b.toString();
 
@@ -43,7 +47,7 @@ const sameUri = (a: vscode.Uri, b: vscode.Uri): boolean => a.toString() === b.to
  * when it is part of a multiple selection, the selected ones; run from a key
  * binding it passes nothing, and the whole selection counts.
  */
-function nodeTargets(args: { node: unknown; selected: unknown; view: vscode.TreeView<ShelfNode> }): Located[] {
+function nodeTargets(args: { node: unknown; selected: unknown; view: vscode.TreeView<ShelfNode> }): NodeTarget[] {
   const { node, selected, view } = args;
   const many = z.array(z.unknown()).min(1).safeParse(selected);
   const nodes: readonly unknown[] = many.success ? many.data : node == null ? view.selection : [node];
@@ -51,13 +55,31 @@ function nodeTargets(args: { node: unknown; selected: unknown; view: vscode.Tree
 }
 
 /** Only nodes of a current workspace folder count. */
-function locatedNode(node: unknown): Located | undefined {
+function locatedNode(node: unknown): NodeTarget | undefined {
   const parsed = nodeArgSchema.safeParse(node);
   if (!parsed.success) return undefined;
   const { folder: claimed, path } = parsed.data;
   const folder = vscode.workspace.getWorkspaceFolder(claimed.uri);
   if (folder === undefined || !sameUri(folder.uri, claimed.uri)) return undefined;
-  return { folder, path };
+  return { folder, path, entry: parsed.data.kind === 'entry' ? path : parsed.data.entry };
+}
+
+/**
+ * Drops the targets inside another targeted folder of the same entry: hiding the
+ * folder covers them. An entry never covers: hiding it leaves what it contains in view.
+ */
+function outermost(targets: readonly NodeTarget[]): NodeTarget[] {
+  return targets.filter(
+    (target) =>
+      !targets.some(
+        (other) =>
+          other.path !== other.entry &&
+          other.path !== target.path &&
+          other.entry === target.entry &&
+          sameUri(other.folder.uri, target.folder.uri) &&
+          isSameOrDescendant({ path: target.path, ancestor: other.path }),
+      ),
+  );
 }
 
 /** Something to add that an entry already contains. */
@@ -120,6 +142,9 @@ export function registerCommands(args: {
 }): vscode.Disposable[] {
   const { store, tree, view } = args;
 
+  const shelfOf = (folder: vscode.WorkspaceFolder): FolderShelf | undefined =>
+    store.folders.find((candidate) => sameUri(candidate.folder.uri, folder.uri));
+
   const entryNode = ({ folder, path }: Located): ShelfNode =>
     tree.findNodes({ folder, path }).find((candidate) => candidate.kind === 'entry') ?? {
       kind: 'entry',
@@ -142,14 +167,14 @@ export function registerCommands(args: {
    */
   const insideEntry = async (located: Located): Promise<InsideEntry | undefined> => {
     const { folder, path } = located;
-    const shelf = store.folders.find((candidate) => candidate.folder.uri.toString() === folder.uri.toString());
+    const shelf = shelfOf(folder);
     if (shelf === undefined || shelf.state.kind !== 'ok') return undefined;
     const entry = enclosingEntry({ entries: shelf.state.config.entries, path });
     const rules = visibilityRules(shelf);
     if (entry === undefined || rules === undefined) return undefined;
 
-    const { showHidden } = store;
-    if (!shownWithin({ path, ancestor: entry, rules, showHidden })) {
+    const look = lookOf(classify({ path, entry, rules, showHidden: store.showHidden }));
+    if (look === undefined) {
       return {
         kind: 'outOfView',
         warning: vscode.l10n.t(
@@ -159,7 +184,6 @@ export function registerCommands(args: {
         ),
       };
     }
-    const look = lookOf(classify({ path, rules, showHidden })) ?? 'normal';
     const isDirectory = await isDirectoryOnDisk(fileUriOf(located));
     return { kind: 'shown', node: { kind: isDirectory ? 'dir' : 'file', folder, entry, path, look } };
   };
@@ -203,24 +227,25 @@ export function registerCommands(args: {
   };
 
   /**
-   * Applies an operation of edits.ts to every path, with a single write per
+   * Applies `op` to every node, with a single write per
    * workspace folder. `refused` if any folder refused; `undefined` without targets.
    */
-  const editPaths = async (targets: readonly Located[], op: PathOp): Promise<UpdateResult | undefined> => {
-    const byFolder = new Map<string, { folder: vscode.WorkspaceFolder; paths: RelPath[] }>();
-    for (const { folder, path } of targets) {
-      const key = folder.uri.toString();
-      const group = byFolder.get(key) ?? { folder, paths: [] };
-      group.paths.push(path);
+  const editPaths = async (targets: readonly NodeTarget[], op: NodeOp): Promise<UpdateResult | undefined> => {
+    const byFolder = new Map<string, { folder: vscode.WorkspaceFolder; nodes: NodeTarget[] }>();
+    for (const target of targets) {
+      const key = target.folder.uri.toString();
+      const group = byFolder.get(key) ?? { folder: target.folder, nodes: [] };
+      group.nodes.push(target);
       byFolder.set(key, group);
     }
 
     const results: UpdateResult[] = [];
-    for (const { folder, paths } of byFolder.values()) {
+    for (const { folder, nodes } of byFolder.values()) {
       const result = await store.update({
         folder,
         // No text: deleted since the nodes were shown, nothing to change.
-        op: (text) => (text === undefined ? undefined : paths.reduce((current, path) => op({ text: current, path }), text)),
+        op: (text) =>
+          text === undefined ? undefined : nodes.reduce((current, target) => op({ ...target, text: current }), text),
       });
       results.push(result);
     }
@@ -230,13 +255,23 @@ export function registerCommands(args: {
   };
 
   const onNodes =
-    (op: PathOp) =>
+    (op: NodeOp) =>
     (node: unknown, selected: unknown): Promise<UpdateResult | undefined> =>
       editPaths(nodeTargets({ node, selected, view }), op);
 
+  /** Inherited hiding is never written: only the outermost selected folders are. */
+  const hide = (node: unknown, selected: unknown): Promise<UpdateResult | undefined> =>
+    editPaths(outermost(nodeTargets({ node, selected, view })), hidePath);
+
   /** The project filter for the node's name: `**` + `/<name>`. */
-  const hideByName: PathOp = ({ text, path }) => addExclude({ text, pattern: namePattern(basename(path)) });
-  const stopHidingByName: PathOp = ({ text, path }) => removeExclude({ text, pattern: namePattern(basename(path)) });
+  const hideByName: NodeOp = ({ text, path }) => addExclude({ text, pattern: namePattern(basename(path)) });
+  const stopHidingByName: NodeOp = ({ text, path }) => removeExclude({ text, pattern: namePattern(basename(path)) });
+
+  /** Unchanged when the folder has left the workspace meanwhile: its filters are gone with it. */
+  const alwaysShow: NodeOp = ({ text, folder, entry, path }) => {
+    const shelf = shelfOf(folder);
+    return shelf === undefined ? text : showWithin({ text, entry, path, isFiltered: shelf.isFiltered });
+  };
 
   const pickColor = async (node: unknown, selected: unknown): Promise<UpdateResult | undefined> => {
     const targets = nodeTargets({ node, selected, view });
@@ -265,12 +300,12 @@ export function registerCommands(args: {
   return [
     store.onDidChange(syncShowHiddenContext),
     vscode.commands.registerCommand('fileShelf.addEntry', addEntries),
-    vscode.commands.registerCommand('fileShelf.hide', onNodes(hidePath)),
-    vscode.commands.registerCommand('fileShelf.unhide', onNodes(unhidePath)),
+    vscode.commands.registerCommand('fileShelf.hide', hide),
+    vscode.commands.registerCommand('fileShelf.unhide', onNodes(unhideWithin)),
     vscode.commands.registerCommand('fileShelf.removeEntry', onNodes(removeEntry)),
     vscode.commands.registerCommand('fileShelf.hideByName', onNodes(hideByName)),
     vscode.commands.registerCommand('fileShelf.stopHidingByName', onNodes(stopHidingByName)),
-    vscode.commands.registerCommand('fileShelf.alwaysShow', onNodes(showPath)),
+    vscode.commands.registerCommand('fileShelf.alwaysShow', onNodes(alwaysShow)),
     vscode.commands.registerCommand('fileShelf.stopAlwaysShowing', onNodes(unshowPath)),
     vscode.commands.registerCommand('fileShelf.setColor', pickColor),
     vscode.commands.registerCommand('fileShelf.showHidden', () => {

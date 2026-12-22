@@ -4,8 +4,10 @@ import {
   childOf,
   enclosingEntry,
   isSameOrDescendant,
+  nearestEntry,
   parentOf,
   parseRelPath,
+  pathsBelow,
   rebase,
 } from './paths';
 import { rel } from './testHelpers';
@@ -101,5 +103,33 @@ describe('enclosingEntry', () => {
 
   test('returns the first one in entries order', () => {
     expect(enclosingEntry({ entries: [rel('a/b'), rel('a')], path: rel('a/b/c') })).toBe('a/b');
+  });
+});
+
+describe('pathsBelow', () => {
+  test('goes from just below the entry down to the path, outermost first', () => {
+    expect(pathsBelow({ entry: rel('a'), path: rel('a/b/c.py') })).toEqual(['a/b', 'a/b/c.py']);
+  });
+
+  test('is empty for the entry itself and for anything outside it', () => {
+    expect(pathsBelow({ entry: rel('a'), path: rel('a') })).toEqual([]);
+    expect(pathsBelow({ entry: rel('a'), path: rel('ab/c') })).toEqual([]);
+    expect(pathsBelow({ entry: rel('a/b'), path: rel('a') })).toEqual([]);
+  });
+});
+
+describe('nearestEntry', () => {
+  const entries = [rel('a'), rel('a/b')];
+
+  test('returns the deepest entry that is the path or contains it, in any order', () => {
+    for (const ordered of [entries, [...entries].reverse()]) {
+      expect(nearestEntry({ entries: ordered, path: rel('a/b/c.py') })).toBe('a/b');
+      expect(nearestEntry({ entries: ordered, path: rel('a/b') })).toBe('a/b');
+      expect(nearestEntry({ entries: ordered, path: rel('a/x') })).toBe('a');
+    }
+  });
+
+  test('a shared prefix is not containment', () => {
+    expect(nearestEntry({ entries, path: rel('ab') })).toBeUndefined();
   });
 });

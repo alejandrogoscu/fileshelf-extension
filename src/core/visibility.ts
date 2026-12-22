@@ -1,6 +1,6 @@
 import { escape, Minimatch } from 'minimatch';
 import type { ColorName } from './palette';
-import { parentOf, type RelPath } from './paths';
+import { parentOf, pathsBelow, type RelPath } from './paths';
 
 export type Matcher = (path: RelPath) => boolean;
 
@@ -38,7 +38,11 @@ export function namePattern(name: string): string {
   return `**/${escape(name)}`;
 }
 
-export type Visibility = 'visible' | 'filteredShown' | 'hiddenShown' | 'notShown';
+/**
+ * `filteredShown` and `hiddenShown` are filtered or hidden themselves;
+ * `insideFiltered` and `insideHidden`, because of a folder that contains them.
+ */
+export type Visibility = 'visible' | 'filteredShown' | 'hiddenShown' | 'insideFiltered' | 'insideHidden' | 'notShown';
 
 export type VisibilityRules = {
   /** `files.exclude`: VS Code's own filter, never shown. */
@@ -51,15 +55,27 @@ export type VisibilityRules = {
 };
 
 /**
- * Applies to children only, never to first-level entries (the caller decides).
- * Precedence: excluded by VS Code, then filtered by FileShelf (unless shown),
- * then hidden by hand.
+ * How `path` shows inside `entry`. Every folder on the way counts, but never the
+ * entry itself. Anything `files.exclude` leaves out never shows; otherwise the
+ * outermost filtered (unless shown) or hidden point decides for all it contains.
+ * A point both filtered and hidden counts as filtered.
  */
-export function classify(args: { path: RelPath; rules: VisibilityRules; showHidden: boolean }): Visibility {
-  const { path, rules, showHidden } = args;
-  if (rules.isExcluded(path)) return 'notShown';
-  if (rules.isFiltered(path) && !rules.shown.has(path)) return showHidden ? 'filteredShown' : 'notShown';
-  if (rules.hidden.has(path)) return showHidden ? 'hiddenShown' : 'notShown';
+export function classify(args: {
+  path: RelPath;
+  entry: RelPath;
+  rules: VisibilityRules;
+  showHidden: boolean;
+}): Visibility {
+  const { path, entry, rules, showHidden } = args;
+  const way = pathsBelow({ entry, path });
+  if (way.some(rules.isExcluded)) return 'notShown';
+  for (const point of way) {
+    const filtered = rules.isFiltered(point) && !rules.shown.has(point);
+    if (!filtered && !rules.hidden.has(point)) continue;
+    if (!showHidden) return 'notShown';
+    if (point === path) return filtered ? 'filteredShown' : 'hiddenShown';
+    return filtered ? 'insideFiltered' : 'insideHidden';
+  }
   return 'visible';
 }
 
@@ -74,21 +90,4 @@ export function effectiveColor(args: {
     if (color !== undefined) return color;
   }
   return undefined;
-}
-
-/**
- * Whether `path` shows inside the folder `ancestor`: neither it nor any folder
- * between them is left out. The ancestor itself does not count.
- */
-export function shownWithin(args: {
-  path: RelPath;
-  ancestor: RelPath;
-  rules: VisibilityRules;
-  showHidden: boolean;
-}): boolean {
-  const { ancestor, ...rest } = args;
-  for (let current: RelPath | undefined = args.path; current !== undefined && current !== ancestor; current = parentOf(current)) {
-    if (classify({ ...rest, path: current }) === 'notShown') return false;
-  }
-  return true;
 }

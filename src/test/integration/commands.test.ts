@@ -2,6 +2,7 @@ import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 import type { ShelfConfig } from '../../core/config';
 import type { FileShelfApi } from '../../extension';
+import { toShelfUri } from '../../extension/shelfUri';
 import {
   configUri,
   deleteConfig,
@@ -161,6 +162,29 @@ suite('commands', () => {
     assert.strictEqual(await readConfigFile(), before);
   });
 
+  test('adding something inside a hidden folder warns and writes nothing', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], hidden: ['pipeline/raw'] });
+    const before = await readConfigFile();
+    const store = fixtureUri('pipeline/raw/store.py');
+
+    const warnings: string[] = [];
+    const { showWarningMessage } = vscode.window;
+    vscode.window.showWarningMessage = (message: string) => {
+      warnings.push(message);
+      return Promise.resolve(undefined);
+    };
+    try {
+      await vscode.commands.executeCommand('fileShelf.addEntry', store, [store]);
+    } finally {
+      vscode.window.showWarningMessage = showWarningMessage;
+    }
+
+    assert.deepStrictEqual(warnings, [
+      '"store.py" is already inside "pipeline" on the shelf, but it is filtered out or hidden there.',
+    ]);
+    assert.strictEqual(await readConfigFile(), before);
+  });
+
   test('a folder and something inside it selected together leave only the folder, in either order', async () => {
     const cli = fixtureUri('pipeline/cli.py');
     const pipeline = fixtureUri('pipeline');
@@ -211,6 +235,24 @@ suite('commands', () => {
     assert.strictEqual(writes, 1);
     assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/cli.py', 'pipeline/staging/merge.py', 'pipeline/raw']);
     assert.match(await readConfigFile(), /\/\/ my notes/);
+  });
+
+  test('hiding a folder together with what it contains writes only the folder', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const raw = await nodeAt(api, 'pipeline', 'raw');
+    const store = await nodeAt(api, 'pipeline', 'raw', 'store.py');
+    const cli = await nodeAt(api, 'pipeline', 'cli.py');
+    await vscode.commands.executeCommand('fileShelf.hide', store, [store, raw, cli]);
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline/raw', 'pipeline/cli.py']);
+  });
+
+  test('hiding an entry node together with what it contains still hides the contents', async () => {
+    // Only a key binding gets here: the menu offers no "Hide" on an entry.
+    await writeConfig(api, { version: 1, entries: ['pipeline'] });
+    const pipeline = await nodeAt(api, 'pipeline');
+    const cli = await nodeAt(api, 'pipeline', 'cli.py');
+    await vscode.commands.executeCommand('fileShelf.hide', pipeline, [pipeline, cli]);
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline', 'pipeline/cli.py']);
   });
 
   test('unhide with several selected items shows them all again', async () => {
@@ -298,6 +340,44 @@ suite('commands', () => {
 
     await vscode.commands.executeCommand('fileShelf.stopAlwaysShowing', init);
     assert.deepStrictEqual([...configOf(api).shown], []);
+  });
+
+  test('unhide on something inside a hidden folder brings the whole folder back', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline'],
+      hidden: ['pipeline', 'pipeline/raw', 'pipeline/cli.py'],
+    });
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    const store = await nodeAt(api, 'pipeline', 'raw', 'store.py');
+    const init = await nodeAt(api, 'pipeline', 'raw', '__init__.py');
+    const result = await vscode.commands.executeCommand('fileShelf.unhide', store, [store, init]);
+    assert.deepStrictEqual(result, { kind: 'written' });
+    assert.deepStrictEqual([...configOf(api).hidden], ['pipeline', 'pipeline/cli.py']);
+    const back = api.tree.getTreeItem(await nodeAt(api, 'pipeline', 'raw', 'store.py'));
+    assert.strictEqual(back.contextValue, 'file');
+  });
+
+  test('a color saved inside a folder comes back after hiding and showing it', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], colors: { 'pipeline/raw/store.py': 'red' } });
+    const store = toShelfUri(fixtureUri('pipeline/raw/store.py'));
+    const colorOfStore = async (): Promise<string | undefined> =>
+      (await api.decorations.provideFileDecoration(store))?.color?.id;
+
+    await vscode.commands.executeCommand('fileShelf.hide', await nodeAt(api, 'pipeline', 'raw'));
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    assert.strictEqual(await colorOfStore(), 'disabledForeground');
+
+    await vscode.commands.executeCommand('fileShelf.unhide', await nodeAt(api, 'pipeline', 'raw', 'store.py'));
+    assert.strictEqual(await colorOfStore(), 'fileShelf.color.red');
+    assert.deepStrictEqual(Object.fromEntries(configOf(api).colors), { 'pipeline/raw/store.py': 'red' });
+  });
+
+  test('alwaysShow on something inside a filtered folder brings the folder back', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], exclude: ['**/staging'] });
+    await vscode.commands.executeCommand('fileShelf.showHidden');
+    await vscode.commands.executeCommand('fileShelf.alwaysShow', await nodeAt(api, 'pipeline', 'staging', 'merge.py'));
+    assert.deepStrictEqual([...configOf(api).shown], ['pipeline/staging']);
   });
 
   test('hide still hides something that always shows', async () => {

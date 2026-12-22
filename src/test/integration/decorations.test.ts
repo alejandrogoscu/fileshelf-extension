@@ -83,6 +83,50 @@ suite('ShelfDecorationProvider', () => {
     assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline'))), 'fileShelf.color.blue');
   });
 
+  test('everything inside a hidden folder is dimmed, even with a color of its own', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline'],
+      hidden: ['pipeline/raw'],
+      colors: { pipeline: 'blue', 'pipeline/raw/store.py': 'red' },
+    });
+    api.store.showHidden = true;
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/raw/store.py'))), 'disabledForeground');
+  });
+
+  test('everything inside a filtered folder is dimmed, even with a color of its own', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline'],
+      exclude: ['**/staging'],
+      colors: { pipeline: 'blue', 'pipeline/staging/merge.py': 'red' },
+    });
+    api.store.showHidden = true;
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/staging/merge.py'))), 'disabledForeground');
+  });
+
+  test('what a hidden first-level entry contains keeps its color', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline'],
+      hidden: ['pipeline'],
+      colors: { pipeline: 'blue' },
+    });
+    api.store.showHidden = true;
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/cli.py'))), 'fileShelf.color.blue');
+  });
+
+  test('with nested entries, the nearest one decides', async () => {
+    await writeConfig(api, {
+      version: 1,
+      entries: ['pipeline', 'pipeline/staging'],
+      hidden: ['pipeline/staging'],
+      colors: { pipeline: 'blue' },
+    });
+    api.store.showHidden = true;
+    assert.strictEqual(await colorOf(toShelfUri(fixtureUri('pipeline/staging/merge.py'))), 'fileShelf.color.blue');
+  });
+
   test('installing changes the default color customizations, so the colors show without a reload', () => {
     // VS Code registers contributed colors on install, but only writes their CSS variables when a theme
     // is applied or `workbench.colorCustomizations` changes. The `[FileShelf]` default (a theme that does

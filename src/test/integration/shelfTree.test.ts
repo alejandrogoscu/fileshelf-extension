@@ -75,6 +75,45 @@ suite('ShelfTreeProvider', () => {
     assert.strictEqual(raw.description, 'hidden');
   });
 
+  test('everything inside a hidden folder is hidden too, and only the folder says so', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], hidden: ['pipeline/raw'] });
+    api.store.showHidden = true;
+    const raw = await child(await child(undefined, 'pipeline'), 'raw');
+    assert.strictEqual(api.tree.getTreeItem(raw).description, 'hidden');
+    // `__init__.py` also matches a filter of the test instance.
+    for (const name of ['store.py', '__init__.py']) {
+      const item = api.tree.getTreeItem(await child(raw, name));
+      assert.strictEqual(item.contextValue, 'file.hidden');
+      assert.strictEqual(item.description, undefined);
+    }
+  });
+
+  test('a folder inside a hidden folder is hidden too', async () => {
+    // The fixture has no folder this deep: made for this test only.
+    const archive = fixtureUri('pipeline/raw/archive');
+    await vscode.workspace.fs.createDirectory(archive);
+    try {
+      await writeConfig(api, { version: 1, entries: ['pipeline'], hidden: ['pipeline/raw'] });
+      api.store.showHidden = true;
+      const raw = await child(await child(undefined, 'pipeline'), 'raw');
+      const item = api.tree.getTreeItem(await child(raw, 'archive'));
+      assert.strictEqual(item.contextValue, 'dir.hidden');
+      assert.strictEqual(item.description, undefined);
+    } finally {
+      await vscode.workspace.fs.delete(archive, { recursive: true });
+    }
+  });
+
+  test('everything inside a filtered folder is filtered too, without the by-name option', async () => {
+    await writeConfig(api, { version: 1, entries: ['pipeline'], exclude: ['**/staging', '**/merge.py'] });
+    api.store.showHidden = true;
+    const staging = await child(await child(undefined, 'pipeline'), 'staging');
+    assert.strictEqual(api.tree.getTreeItem(staging).contextValue, 'dir.filtered.byName');
+    const merge = api.tree.getTreeItem(await child(staging, 'merge.py'));
+    assert.strictEqual(merge.contextValue, 'file.filtered');
+    assert.strictEqual(merge.description, undefined);
+  });
+
   test('with showHidden, filtered items come back marked as filtered, files.exclude never', async () => {
     await writeConfig(api, { version: 1, entries: ['pipeline'] });
     api.store.showHidden = true;

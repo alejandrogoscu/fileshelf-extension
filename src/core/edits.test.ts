@@ -10,10 +10,11 @@ import {
   removeExclude,
   renamePath,
   setColor,
-  showPath,
-  unhidePath,
+  showWithin,
+  unhideWithin,
   unshowPath,
 } from './edits';
+import type { RelPath } from './paths';
 import { rel } from './testHelpers';
 
 const BASE = `{
@@ -148,7 +149,7 @@ describe('removeEntry', () => {
   });
 });
 
-describe('hidePath / unhidePath', () => {
+describe('hidePath / unhideWithin', () => {
   const CLI = rel('backend/src/zukan/pipeline/cli.py');
 
   test('hidePath adds the path and keeps comments', () => {
@@ -169,22 +170,39 @@ describe('hidePath / unhidePath', () => {
     expect(configOf(text).hidden.has(rel('a/b'))).toBe(true);
   });
 
-  test('unhidePath removes the path and keeps comments', () => {
+  test('unhideWithin removes the path and keeps comments', () => {
     const raw = rel('backend/src/zukan/pipeline/raw');
-    const text = unhidePath({ text: BASE, path: raw });
+    const text = unhideWithin({ entry: rel('backend'), text: BASE, path: raw });
     expect(configOf(text).hidden.has(raw)).toBe(false);
     expect(configOf(text).hidden.size).toBe(1);
     expect(text).toContain('// lo que toco a diario');
     expect(text).toContain('/* colores */');
   });
 
-  test('unhidePath does nothing for a path that is not hidden', () => {
-    expect(unhidePath({ text: BASE, path: CLI })).toBe(BASE);
+  test('unhideWithin does nothing for a path that is not hidden', () => {
+    expect(unhideWithin({ entry: rel('backend'), text: BASE, path: CLI })).toBe(BASE);
   });
 
   test('hide then unhide leaves the same config', () => {
-    const text = unhidePath({ text: hidePath({ text: BASE, path: CLI }), path: CLI });
+    const text = unhideWithin({ entry: rel('backend'), text: hidePath({ text: BASE, path: CLI }), path: CLI });
     expect(configOf(text)).toEqual(configOf(BASE));
+  });
+});
+
+describe('the whole way down from the entry', () => {
+  test('unhideWithin clears it, and nothing else', () => {
+    const text = JSON.stringify({ version: 1, entries: ['s'], hidden: ['s', 's/a', 's/a/b', 's/a/other.py'] });
+    const result = unhideWithin({ text, entry: rel('s'), path: rel('s/a/b/x.py') });
+    expect([...configOf(result).hidden]).toEqual(['s', 's/a/other.py']);
+  });
+
+  test('showWithin adds only the filtered paths on it', () => {
+    const text = JSON.stringify({ version: 1, entries: ['s'] });
+    const isFiltered = (path: RelPath): boolean => path === 's/build' || path.endsWith('__init__.py');
+    const plain = showWithin({ text, entry: rel('s'), path: rel('s/build/x.js'), isFiltered });
+    expect([...configOf(plain).shown]).toEqual(['s/build']);
+    const both = showWithin({ text, entry: rel('s'), path: rel('s/build/__init__.py'), isFiltered });
+    expect([...configOf(both).shown]).toEqual(['s/build', 's/build/__init__.py']);
   });
 });
 
@@ -225,18 +243,19 @@ describe('addExclude / removeExclude', () => {
   });
 });
 
-describe('showPath / unshowPath', () => {
+describe('showWithin / unshowPath', () => {
   const INIT = rel('p/__init__.py');
+  const within = { entry: rel('p'), isFiltered: (path: RelPath): boolean => path === INIT };
 
-  test('showPath creates shown when missing and unshowPath empties it', () => {
-    const shown = showPath({ text: '{ "version": 1 }', path: INIT });
+  test('showWithin creates shown when missing and unshowPath empties it', () => {
+    const shown = showWithin({ ...within, text: '{ "version": 1 }', path: INIT });
     expect([...configOf(shown).shown]).toEqual(['p/__init__.py']);
     expect(configOf(unshowPath({ text: shown, path: INIT })).shown.size).toBe(0);
   });
 
-  test('showPath is idempotent and keeps comments', () => {
-    const once = showPath({ text: BASE, path: INIT });
-    expect(showPath({ text: once, path: INIT })).toBe(once);
+  test('showWithin is idempotent and keeps comments', () => {
+    const once = showWithin({ ...within, text: BASE, path: INIT });
+    expect(showWithin({ ...within, text: once, path: INIT })).toBe(once);
     expect(once).toContain('// lo que toco a diario');
     expect(once).toContain('/* colores */');
   });

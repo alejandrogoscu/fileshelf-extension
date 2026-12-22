@@ -11,7 +11,8 @@ import {
 } from 'jsonc-parser';
 import type { ShelfConfig } from './config';
 import type { ColorName } from './palette';
-import { enclosingEntry, isRelPath, isSameOrDescendant, rebase, type RelPath } from './paths';
+import { enclosingEntry, isRelPath, isSameOrDescendant, pathsBelow, rebase, type RelPath } from './paths';
+import type { Matcher } from './visibility';
 
 /*
  * Operations on the text of `.vscode/fileshelf.json`. Each one returns the new
@@ -188,8 +189,12 @@ export function hidePath(args: { text: string; path: RelPath }): string {
   return appendTo({ text: args.text, property: 'hidden', value: args.path });
 }
 
-export function unhidePath(args: { text: string; path: RelPath }): string {
-  return removeFrom({ text: args.text, property: 'hidden', value: args.path });
+/**
+ * Stops hiding `path` and every folder between it and `entry`, so it shows again.
+ * The entry itself, and anything hidden off that way, stay as they are.
+ */
+export function unhideWithin(args: { text: string; entry: RelPath; path: RelPath }): string {
+  return pathsBelow(args).reduce((text, value) => removeFrom({ text, property: 'hidden', value }), args.text);
 }
 
 /** Adds a glob to the project's `exclude`, once. */
@@ -202,9 +207,19 @@ export function removeExclude(args: { text: string; pattern: string }): string {
   return removeFrom({ text: args.text, property: 'exclude', value: args.pattern });
 }
 
-/** Makes `path` show although a FileShelf filter matches it. */
-export function showPath(args: { text: string; path: RelPath }): string {
-  return appendTo({ text: args.text, property: 'shown', value: args.path });
+/**
+ * Makes `path` show inside `entry` although a FileShelf filter matches it or a
+ * folder on the way. Only what `isFiltered` matches is added to `shown`.
+ */
+export function showWithin(args: {
+  text: string;
+  entry: RelPath;
+  path: RelPath;
+  isFiltered: Matcher;
+}): string {
+  return pathsBelow(args)
+    .filter((point) => args.isFiltered(point))
+    .reduce((text, value) => appendTo({ text, property: 'shown', value }), args.text);
 }
 
 export function unshowPath(args: { text: string; path: RelPath }): string {

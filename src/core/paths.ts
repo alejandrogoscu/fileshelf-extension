@@ -27,6 +27,29 @@ export function enclosingEntry(args: { entries: readonly RelPath[]; path: RelPat
   return entries.find((entry) => entry !== path && isSameOrDescendant({ path, ancestor: entry }));
 }
 
+/** The deepest of `entries` that is `path` or contains it, if any. */
+export function nearestEntry(args: { entries: readonly RelPath[]; path: RelPath }): RelPath | undefined {
+  const entries = new Set(args.entries);
+  for (let current: RelPath | undefined = args.path; current !== undefined; current = parentOf(current)) {
+    if (entries.has(current)) return current;
+  }
+  return undefined;
+}
+
+/**
+ * Every path from `entry` (not included) down to `path` (included), outermost
+ * first. Empty when they are the same or `path` is not inside `entry`.
+ */
+export function pathsBelow(args: { entry: RelPath; path: RelPath }): RelPath[] {
+  const { entry, path } = args;
+  if (!isSameOrDescendant({ path, ancestor: entry })) return [];
+  const paths: RelPath[] = [];
+  for (let current: RelPath | undefined = path; current !== undefined && current !== entry; current = parentOf(current)) {
+    paths.push(current);
+  }
+  return paths.reverse();
+}
+
 /** Moves `path` from under `from` to under `to`. `undefined` if `path` is not under `from`. */
 export function rebase(args: { path: RelPath; from: RelPath; to: RelPath }): RelPath | undefined {
   const { path, from, to } = args;

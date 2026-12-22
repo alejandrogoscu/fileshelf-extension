@@ -6,7 +6,6 @@ import {
   excludeSettingPatterns,
   filesExcludePatterns,
   namePattern,
-  shownWithin,
   type VisibilityRules,
 } from './visibility';
 import type { ColorName } from './palette';
@@ -94,47 +93,82 @@ describe('classify', () => {
   };
 
   test('filtered by FileShelf is not shown, and shown dimmed with showHidden', () => {
-    expect(classify({ path: rel('p/__init__.py'), rules, showHidden: false })).toBe('notShown');
-    expect(classify({ path: rel('p/__init__.py'), rules, showHidden: true })).toBe('filteredShown');
+    expect(classify({ entry: rel('p'), path: rel('p/__init__.py'), rules, showHidden: false })).toBe('notShown');
+    expect(classify({ entry: rel('p'), path: rel('p/__init__.py'), rules, showHidden: true })).toBe('filteredShown');
   });
 
   test('excluded by files.exclude is never shown, not even when it is in shown', () => {
-    expect(classify({ path: rel('p/x.tmp'), rules, showHidden: true })).toBe('notShown');
+    expect(classify({ entry: rel('p'), path: rel('p/x.tmp'), rules, showHidden: true })).toBe('notShown');
     const shown: ReadonlySet<RelPath> = new Set([rel('p/x.tmp')]);
-    expect(classify({ path: rel('p/x.tmp'), rules: { ...rules, shown }, showHidden: true })).toBe('notShown');
+    expect(classify({ entry: rel('p'), path: rel('p/x.tmp'), rules: { ...rules, shown }, showHidden: true })).toBe('notShown');
   });
 
   test('shown overrides a FileShelf filter', () => {
     const shown: ReadonlySet<RelPath> = new Set([rel('p/__init__.py')]);
-    expect(classify({ path: rel('p/__init__.py'), rules: { ...rules, shown }, showHidden: false })).toBe('visible');
+    expect(classify({ entry: rel('p'), path: rel('p/__init__.py'), rules: { ...rules, shown }, showHidden: false })).toBe('visible');
   });
 
   test('hidden wins over shown', () => {
     const both: ReadonlySet<RelPath> = new Set([rel('p/__init__.py')]);
     const withBoth = { ...rules, shown: both, hidden: both };
-    expect(classify({ path: rel('p/__init__.py'), rules: withBoth, showHidden: false })).toBe('notShown');
-    expect(classify({ path: rel('p/__init__.py'), rules: withBoth, showHidden: true })).toBe('hiddenShown');
+    expect(classify({ entry: rel('p'), path: rel('p/__init__.py'), rules: withBoth, showHidden: false })).toBe('notShown');
+    expect(classify({ entry: rel('p'), path: rel('p/__init__.py'), rules: withBoth, showHidden: true })).toBe('hiddenShown');
   });
 
   test('a FileShelf filter wins over a manual hide', () => {
     const hidden: ReadonlySet<RelPath> = new Set([rel('p/__init__.py')]);
-    expect(classify({ path: rel('p/__init__.py'), rules: { ...rules, hidden }, showHidden: true })).toBe('filteredShown');
+    expect(classify({ entry: rel('p'), path: rel('p/__init__.py'), rules: { ...rules, hidden }, showHidden: true })).toBe('filteredShown');
   });
 
   test('hidden by hand is shown dimmed when showHidden is on', () => {
-    expect(classify({ path: rel('p/raw'), rules, showHidden: true })).toBe('hiddenShown');
+    expect(classify({ entry: rel('p'), path: rel('p/raw'), rules, showHidden: true })).toBe('hiddenShown');
   });
 
   test('hidden by hand is not shown when showHidden is off', () => {
-    expect(classify({ path: rel('p/raw'), rules, showHidden: false })).toBe('notShown');
+    expect(classify({ entry: rel('p'), path: rel('p/raw'), rules, showHidden: false })).toBe('notShown');
   });
 
   test('anything else is visible', () => {
-    expect(classify({ path: rel('p/cli.py'), rules, showHidden: false })).toBe('visible');
+    expect(classify({ entry: rel('p'), path: rel('p/cli.py'), rules, showHidden: false })).toBe('visible');
+  });
+});
+
+describe('classify, inside a hidden or filtered folder', () => {
+  const rules: VisibilityRules = {
+    isExcluded: createMatcher(['**/*.tmp', '**/cache']),
+    isFiltered: createMatcher(['**/__init__.py', '**/build']),
+    shown: new Set<RelPath>(),
+    hidden: new Set([rel('p/raw'), rel('p/build/sub')]),
+  };
+  const base = { entry: rel('p'), rules, showHidden: true };
+
+  test.each([
+    ['p/raw', 'hiddenShown'],
+    ['p/raw/x.py', 'insideHidden'],
+    ['p/raw/deep/x.py', 'insideHidden'],
+    ['p/raw/__init__.py', 'insideHidden'], // Filtered on its own too: the folder decides.
+    ['p/raw/x.tmp', 'notShown'], // files.exclude, never.
+    ['p/raw/cache/x.py', 'notShown'], // files.exclude on a folder on the way, never.
+    ['p/raw2/x.py', 'visible'], // Only shares a prefix.
+    ['p/build', 'filteredShown'],
+    ['p/build/x.js', 'insideFiltered'],
+    ['p/build/sub/x.js', 'insideFiltered'], // The outermost one wins over a hidden folder further in.
+  ])('%s is %s with showHidden', (path, expected) => {
+    expect(classify({ ...base, path: rel(path) })).toBe(expected);
   });
 
-  test('hiding does not cascade by itself: descendants of a hidden folder are classified on their own', () => {
-    expect(classify({ path: rel('p/raw/x.py'), rules, showHidden: false })).toBe('visible');
+  test.each(['p/raw/x.py', 'p/build/x.js'])('%s is not shown without showHidden', (path) => {
+    expect(classify({ ...base, path: rel(path), showHidden: false })).toBe('notShown');
+  });
+
+  test('shown on a filtered folder brings back what it contains', () => {
+    const shown: ReadonlySet<RelPath> = new Set([rel('p/build')]);
+    expect(classify({ ...base, rules: { ...rules, shown }, path: rel('p/build/x.js') })).toBe('visible');
+  });
+
+  test('the entry itself, even hidden, does not count', () => {
+    expect(classify({ ...base, entry: rel('p/raw'), path: rel('p/raw') })).toBe('visible');
+    expect(classify({ ...base, entry: rel('p/raw'), path: rel('p/raw/x.py') })).toBe('visible');
   });
 });
 
@@ -179,37 +213,5 @@ describe('effectiveColor', () => {
 
   test('a sibling that only shares a prefix does not inherit', () => {
     expect(effectiveColor({ path: rel('p2/x.py'), colors })).toBeUndefined();
-  });
-});
-
-describe('shownWithin', () => {
-  const rules: VisibilityRules = {
-    isExcluded: createMatcher(['**/*.tmp']),
-    isFiltered: createMatcher(['**/__init__.py']),
-    shown: new Set<RelPath>(),
-    hidden: new Set([rel('p/raw')]),
-  };
-  const base = { ancestor: rel('p'), rules, showHidden: false };
-
-  test('true when nothing on the way is filtered or hidden', () => {
-    expect(shownWithin({ ...base, path: rel('p/staging/merge.py') })).toBe(true);
-  });
-
-  test('a filtered path is out of view, and in view while hidden items are shown', () => {
-    expect(shownWithin({ ...base, path: rel('p/staging/__init__.py') })).toBe(false);
-    expect(shownWithin({ ...base, path: rel('p/staging/__init__.py'), showHidden: true })).toBe(true);
-  });
-
-  test('an excluded path is out of view even while hidden items are shown', () => {
-    expect(shownWithin({ ...base, path: rel('p/x.tmp'), showHidden: true })).toBe(false);
-  });
-
-  test('false under a hidden folder, true while hidden items are shown', () => {
-    expect(shownWithin({ ...base, path: rel('p/raw/store.py') })).toBe(false);
-    expect(shownWithin({ ...base, path: rel('p/raw/store.py'), showHidden: true })).toBe(true);
-  });
-
-  test('the ancestor itself does not count', () => {
-    expect(shownWithin({ ...base, ancestor: rel('p/raw'), path: rel('p/raw/store.py') })).toBe(true);
   });
 });

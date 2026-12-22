@@ -25,13 +25,15 @@ FileShelf only changes what you see. Your files stay exactly where they are.
 Right-click an item on the shelf, or select several with Cmd/Ctrl+click or Shift+click and right-click one of them to act on all of them at once. With several items selected, the menu shows only what applies to every one of them.
 
 - **Color…** (folders, and files on the shelf): pick one of eight colors, or **No color**. Everything inside a folder inherits its color, unless a subfolder has a color of its own.
-- **Hide** (files and folders): hides the item from the shelf. Nothing is deleted.
+- **Hide** (files and folders): hides the item from the shelf. Hiding a folder hides everything inside it. Nothing is deleted.
 - **Hide All With This Name** (files and folders): hides every file or folder with that exact name in this project, such as every `__init__.py`. It adds the pattern `**/__init__.py` to the `exclude` list of the shelf file.
 - **Remove from FileShelf** (shelf entries): takes the folder or file off the shelf. Its colors and hidden items are kept, in case you add it again.
 
 ![A shelf with colored folders and some items hidden](media/screenshots/colors-and-hide.png)
 
 To get a hidden item back, click the eye button in the view title (**Show Hidden Items**). Hidden items appear dimmed and marked *hidden*; right-click one and choose **Show Again**.
+
+Everything inside a hidden folder appears dimmed too, without its color. **Show Again** on any of it brings the whole folder back; items you had hidden one by one stay hidden. Folders left out by a filter work the same way, with **Always Show**. Anything inside that a filter leaves out on its own stays filtered.
 
 The eye button also shows what your filters leave out, dimmed and marked *filtered*. Right-click a filtered item and choose:
 

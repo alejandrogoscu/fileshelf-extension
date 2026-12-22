@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- With **Show Hidden Items**, everything inside a hidden or filtered folder now appears dimmed like the folder. **Show Again** (or **Always Show**) on any of it brings the whole folder back; what a filter leaves out on its own stays filtered.
+
 ## 1.1.0
 
 - Select several items on the shelf (Cmd/Ctrl+click or Shift+click) and hide, show, color or remove them all at once from the context menu.
